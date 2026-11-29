@@ -1,0 +1,9 @@
+Version 2.18.3 (versionCode 21830)
+
+- Repair now strips a data: URI prefix and PEM style BEGIN/END armor lines around a paste.
+- Transport cleanup also removes bidirectional marks, embedding and isolate controls and the soft hyphen.
+- Base64 padding is recomputed after dropping stray trailing = marks; a body that leaves one leftover character is reported as a missing byte instead of being padded.
+- Up to two outer encoding layers are peeled, each with the same structural cleanup before the inner header is matched; a wrapper that never reaches a header is rolled back.
+- Auto-detect strips outer delimiters before matching the header and keeps the inner match confidence for nested packs through two encoding layers.
+- The text page paste shortcut falls back to the format-only repair layer when the raw paste misses the header.
+- Ciphertext formats and crypto are unchanged; all earlier 2.18.x data still decrypts.

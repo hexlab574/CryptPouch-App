@@ -1,0 +1,32 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Release packaging output and local archives
+artifacts/
+topublish/
+*.apk
+*.aab
+*.aabs
+*.zip
+*.msix
+*.appx
+
+# Signing material never belongs in the repository
+signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Local logs and crash dumps
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+# OS and editor noise
+.DS_Store
+Thumbs.db

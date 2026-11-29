@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-buttons="solid" data-cards="line" data-badges="fill" data-wall="none" data-gradient="soft">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f3f6fb" />
+    <title>CryptPouch</title>
+    <base href="/" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="CryptPouch.App.styles.css" />
+    <link rel="icon" href="data:,">
+    <script>
+        // First paint hint: the persisted look is replayed before the shell
+        // renders, so a dark-theme user does not see a white flash (and the
+        // light default needs no flash at all). The .NET side stays the source
+        // of truth and re-applies it after startup.
+        (function () {
+            try {
+                var raw = localStorage.getItem('cpui');
+                if (!raw) return;
+                var s = JSON.parse(raw) || {};
+                var t = s.theme === 'dark' ? 'dark'
+                    : (s.theme === 'system' ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : 'light');
+                var r = document.documentElement;
+                r.setAttribute('data-theme', t);
+                r.setAttribute('data-buttons', ['solid', 'outline', 'soft'].indexOf(s.buttons) >= 0 ? s.buttons : 'solid');
+                r.setAttribute('data-cards', ['line', 'raised', 'glass'].indexOf(s.cards) >= 0 ? s.cards : 'line');
+                r.setAttribute('data-badges', ['fill', 'outline', 'dot'].indexOf(s.badges) >= 0 ? s.badges : 'fill');
+                r.setAttribute('data-wall', ['none', 'mist', 'aurora', 'dusk', 'grid', 'custom'].indexOf(s.wall) >= 0 ? s.wall : 'none');
+                r.setAttribute('data-gradient', ['off', 'soft', 'vivid'].indexOf(s.gradient) >= 0 ? s.gradient : 'soft');
+                if (s.wall === 'custom') {
+                    var img = localStorage.getItem('cpwallimg');
+                    if (img && img.indexOf('data:image/') === 0) r.style.setProperty('--wall-image', 'url("' + img + '")');
+                    else r.setAttribute('data-wall', 'none');
+                }
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', t === 'dark' ? '#070a0f' : '#f3f6fb');
+            } catch (e) { /* ignore */ }
+        })();
+    </script>
+</head>
+
+<body>
+
+    <div class="status-bar-safe-area"></div>
+
+    <div id="app">
+        <div style="padding:40px;color:#5a6c81;font-family:system-ui,sans-serif;">CryptPouch loading…</div>
+    </div>
+
+    <div id="blazor-error-ui">
+        页面遇到了错误，请重新加载。
+        <a href="" class="reload">重新加载</a>
+        <a class="dismiss">×</a>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script src="_framework/blazor.webview.js" autostart="false"></script>
+
+</body>
+
+</html>

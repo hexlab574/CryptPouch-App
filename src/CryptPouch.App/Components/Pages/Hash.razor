@@ -1,0 +1,181 @@
+@page "/hash"
+@inherits LocalizedPage
+@inject PlatformFileService Files
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("哈希校验", "Hashes")</h1>
+        <div class="page-sub">@AppState.T("对文本或文件取 SHA-256 / SHA-1 / MD5 / SHA-512，用于核对完整性。", "SHA-256 / SHA-1 / MD5 / SHA-512 for text or files, to check integrity.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">sha256</span>
+        <span class="badge">sha512</span>
+        <span class="badge">md5</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 哈希校验" En="How it works · Hashes" HintZh="算法、字符与用途" HintEn="algorithms, encoding, purpose">
+    <ul class="hint-list">
+        <li>@AppState.T("算法：MD5 / SHA-1 / SHA-256 / SHA-512。MD5 与 SHA-1 已不适合对抗恶意篡改，日常校验优先 SHA-256。",
+            "Algorithms: MD5 / SHA-1 / SHA-256 / SHA-512. MD5 and SHA-1 no longer resist deliberate collisions, so prefer SHA-256 for integrity checks.")</li>
+        <li>@AppState.T("文本：按 UTF-8 字节计算，换行、空格与 emoji 都计入；同一个字在不同编码下会得到不同结果。",
+            "Text: hashed as UTF-8 bytes; line breaks, spaces and emoji all count, and the same character under another encoding gives a different digest.")</li>
+        <li>@AppState.T("文件：流式读取，不会把整个文件载入内存，因此大文件也能算；只校验完整性，不提供保密性。",
+            "Files: streamed, never loaded whole, so large files work. A hash only checks integrity and provides no confidentiality.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="seg" style="--seg-n:2;--seg-i:@(fileMode ? 1 : 0)">
+        <button class="@(fileMode ? "" : "on")" @onclick="() => SetFileMode(false)">@AppState.T("文本", "Text")</button>
+        <button class="@(fileMode ? "on" : "")" @onclick="() => SetFileMode(true)">@AppState.T("文件", "File")</button>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px;">
+        <div>
+            <label class="field-label">@AppState.T("算法", "Algorithm")</label>
+            <select @bind="algorithm">
+                @foreach (var alg in CryptoService.HashAlgorithms)
+                {
+                    <option value="@alg">@alg.ToUpperInvariant()</option>
+                }
+            </select>
+        </div>
+        @if (fileMode)
+        {
+            <div>
+                <label class="field-label">@AppState.T("文件", "File")</label>
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                    <button class="btn" @onclick="PickAsync">@AppState.T("选择文件", "Choose file")</button>
+                    @if (picked is not null)
+                    {
+                        <span class="badge ok">@picked.Name</span>
+                        <span class="badge">@PlatformFileService.HumanSize(picked.Size)</span>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (!fileMode)
+    {
+        <div style="margin-top:16px;">
+            <label class="field-label">@AppState.T("文本", "Text")</label>
+            <textarea @bind="text" placeholder="@AppState.T("粘贴需要校对的文本…", "Paste text to hash…")"></textarea>
+        </div>
+    }
+    else if (picked is not null)
+    {
+        <div class="tip mono" style="word-break:break-all;margin-top:12px;">@picked.Path</div>
+    }
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="RunAsync" disabled="@busy">
+            @(busy ? AppState.T("计算中…", "Hashing…") : AppState.T("计算哈希", "Compute"))
+        </button>
+        <button class="btn" @onclick="CopyAsync" disabled="@string.IsNullOrEmpty(digest)">@AppState.T("复制", "Copy")</button>
+    </div>
+
+    @if (busy || progress > 0)
+    {
+        <div class="bar"><span style="width:@($"{Math.Clamp(progress * 100, 0, 100):F0}%")"></span></div>
+    }
+
+    @if (!string.IsNullOrEmpty(digest))
+    {
+        <div style="margin-top:16px;">
+            <label class="field-label">@algorithm.ToUpperInvariant()</label>
+            <textarea class="cipher" readonly value="@digest" style="min-height:84px;"></textarea>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+</div>
+
+@code {
+    private bool fileMode;
+    private bool busy;
+    private string algorithm = "sha256";
+    private string text = "";
+    private string digest = "";
+    private string? message;
+    private string messageKind = "";
+    private double progress;
+    private PickedFile? picked;
+
+    private void SetFileMode(bool file)
+    {
+        if (busy || fileMode == file)
+            return;
+
+        fileMode = file;
+        picked = null;
+        text = "";
+        digest = "";
+        progress = 0;
+        message = null;
+        messageKind = "";
+    }
+
+    private async Task PickAsync()
+    {
+        try
+        {
+            picked = await Files.PickAsync(AppState.T("选择要校验的文件", "Choose a file to hash"));
+            digest = "";
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        message = null;
+        messageKind = "";
+        digest = "";
+        progress = 0;
+
+        try
+        {
+            busy = true;
+            if (fileMode)
+            {
+                if (picked is null)
+                    throw new InvalidOperationException(AppState.T("先选择文件", "Choose a file first"));
+                digest = await CryptoService.HashFileAsync(picked.Path, algorithm,
+                    new UiProgress(p => progress = p.Fraction));
+            }
+            else
+            {
+                digest = await Task.Run(() => CryptoService.HashText(algorithm, text));
+            }
+            progress = 1;
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (string.IsNullOrEmpty(digest))
+            return;
+        var copied = await ClipboardService.CopyAsync(digest, true);
+        messageKind = copied ? "ok" : "err";
+        message = copied
+            ? AppState.T("已复制", "Copied")
+            : AppState.T("剪贴板不可用，请手动选择文本复制", "Clipboard unavailable - select the text and copy it manually");
+    }
+}

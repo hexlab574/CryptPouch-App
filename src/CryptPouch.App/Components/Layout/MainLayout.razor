@@ -1,0 +1,29 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
+
+<div class="wall" aria-hidden="true"></div>
+
+<div class="shell">
+    <aside class="sidebar">
+        <NavMenu />
+    </aside>
+
+    <main class="main">
+        @Body
+    </main>
+</div>
+
+<BetaNotice />
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // index.html carries the default (light) attributes; this replays the
+        // stored choice once the WebView can talk back, then the Settings page
+        // calls the same helper whenever the user changes a look.
+        if (firstRender)
+        {
+            await Appearance.ApplyAsync(JS);
+        }
+    }
+}

@@ -1,0 +1,323 @@
+{
+ "text": [
+  {
+   "name": "cp4_ascii",
+   "format": "$CP4$",
+   "alg": "aes-gcm-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "The quick brown fox jumps over the lazy dog 0123456789.",
+   "cipher_b64": "JENQNCSCPOaja4p1ytUVHm4eL3QtRZzanYiF/58i1F9KXkHRoDiKV5qLl7kwYGDxQkqz+OL1bHKVgbjuyEcQL2lgw2kkKATv9DKyJaH2MtO8jbi8M0OgX5nY4PDDl6dKCRFGVOsdMuY=",
+   "salt_hex": "823ce6a36b8a75cad5151e6e1e2f742d",
+   "nonce_hex": "459cda9d8885ff9f22d45f4a",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp4_cjk",
+   "format": "$CP4$",
+   "alg": "aes-gcm-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "加密工具箱：你好，世界！包含中文标点、全角字符（测试）。",
+   "cipher_b64": "JENQNCT2mVZOgWu6ljxtdRDykGtAOf9eWYC5yhWfy1bcYWYXbTbfJZ7lwGHuDdXmlJaUAVsuga//QpjPTXjE6E22yRyXygyQIto35JobS7EeDcc9EQJuJPSBkF3IXmWbu/S+twNZqyHWGQcUAgytS7pT9Df7Mjil0QKO9Km/0FA8KcUcog==",
+   "salt_hex": "f699564e816bba963c6d7510f2906b40",
+   "nonce_hex": "39ff5e5980b9ca159fcb56dc",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp4_emoji",
+   "format": "$CP4$",
+   "alg": "aes-gcm-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "emoji test 🔐🗝️✅ and newline\nsecond line\ttab",
+   "cipher_b64": "JENQNCTWhs7KPHokzNMFolH9/UwfUL20u4Azu/9CFTsdpY+7SZz+/WznJLUDH2guafqWR44x4pFf0Pb7T4eUyzVcd4ET1t935kR4Z4Qw3NybI61wkFnw/UOpPriZKjZpKZ7fIBEf",
+   "salt_hex": "d686ceca3c7a24ccd305a251fdfd4c1f",
+   "nonce_hex": "50bdb4bb8033bbff42153b1d",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp4_tiny",
+   "format": "$CP4$",
+   "alg": "aes-gcm-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "x",
+   "cipher_b64": "JENQNCTZhqbrnhys+jLhPgR1QYJ1sxv7b+gxscuL0KkKKtaRzo00K3nH3bY3MQvUXjU=",
+   "salt_hex": "d986a6eb9e1cacfa32e13e0475418275",
+   "nonce_hex": "b31bfb6fe831b1cb8bd0a90a",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp4_long",
+   "format": "$CP4$",
+   "alg": "aes-gcm-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+   "cipher_b64": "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",
+   "salt_hex": "fe8e0beb8b95be4a0b59bb278b30e295",
+   "nonce_hex": "8625d0abbd07cd8cfe1b92cf",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp3_v3",
+   "format": "$CP3$",
+   "alg": "aes-gcm-argon2id-noaad",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "legacy v3 payload",
+   "cipher_b64": "JENQMyQDmRoKFuBcjVsyfd95YHz2TJrlfGtW/wnB/rtBorvqxVI2cTUfnrdU7imaBGsURBA1NdNcJ37P6t7piexI",
+   "salt_hex": "03991a0a16e05c8d5b327ddf79607cf6",
+   "nonce_hex": "4c9ae57c6b56ff09c1febb41",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "cp3_cjk_v3",
+   "format": "$CP3$",
+   "alg": "aes-gcm-argon2id-noaad",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "旧格式中文测试",
+   "cipher_b64": "JENQMyRoJh90QJqkPbEkj/88n3QmSqlx1ykY1qCBkp7EJRyRlLffXOvFHJo/SBBJFNrBZKY24lAWId9kEjJWG6iSIRqIIw==",
+   "salt_hex": "68261f74409aa43db1248fff3c9f7426",
+   "nonce_hex": "4aa971d72918d6a081929ec4",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "gcm2_v2",
+   "format": "$AG2$",
+   "alg": "aes-gcm-pbkdf2-sha256",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "pbkdf2 payload v2",
+   "cipher_b64": "JEFHMiS0AeL0oJyfVMxRWxm++7kFS5mj1cdKCfm+/IGULuK1jRS8ER2ihjdjyz+feR8sKrfGcYtCFcV4Ijl6zKTb",
+   "salt_hex": "b401e2f4a09c9f54cc515b19befbb905",
+   "nonce_hex": "4b99a3d5c74a09f9befc8194",
+   "kdf": {
+    "iterations": 600000,
+    "hash": "sha256",
+    "dk_len": 32
+   }
+  },
+  {
+   "name": "gcm2_bare",
+   "format": "(none)",
+   "alg": "aes-gcm-pbkdf2-sha256",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "pbkdf2 payload bare",
+   "cipher_b64": "ZXrNTdAD5mr3KECHsL5ms8+037bgae8OSTckqBPVfKIY5sCKMSwtHgG/RteZsCa7saMKZS7vdt1cyOmTo/RN",
+   "salt_hex": "657acd4dd003e66af7284087b0be66b3",
+   "nonce_hex": "cfb4dfb6e069ef0e493724a8",
+   "kdf": {
+    "iterations": 600000,
+    "hash": "sha256",
+    "dk_len": 32
+   }
+  },
+  {
+   "name": "ac3_ac3",
+   "format": "$AC3$",
+   "alg": "aes-cbc-hmac-sha256-hkdf",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "CBC HMAC separated keys",
+   "cipher_b64": "JEFDMyTeGZxX5yYJOboOuhtrEs2joGJ2/XXCobplKWbu+R32nIAC5FbUt55ObkrdAGvllsszFVBDezoyq5yjuJUxBDVH1bM0pfjEvypvRy0Q4Hk3hH7f8Ax8/Mgid06ekCZxNuo=",
+   "salt_hex": "de199c57e7260939ba0eba1b6b12cda3",
+   "iv_hex": "a06276fd75c2a1ba652966eef91df69c",
+   "kdf": {
+    "iterations": 600000,
+    "hash": "sha256",
+    "dk_len": 32
+   }
+  },
+  {
+   "name": "ac3_ac3_cjk",
+   "format": "$AC3$",
+   "alg": "aes-cbc-hmac-sha256-hkdf",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "AES-CBC 中文内容测试",
+   "cipher_b64": "JEFDMyQDdtfSHF3CwSa5DYCS1H3geaXQBk7VY03PJJib4NyOlAP8qSbRgefhkgbxbF9hJ6pUMpO0+hNmtz2GO4mGRUN0kvxNeTLy8/HoK1nB9jHP97xC3g1ZieuLBWRmsDtz6vU=",
+   "salt_hex": "0376d7d21c5dc2c126b90d8092d47de0",
+   "iv_hex": "79a5d0064ed5634dcf24989be0dc8e94",
+   "kdf": {
+    "iterations": 600000,
+    "hash": "sha256",
+    "dk_len": 32
+   }
+  },
+  {
+   "name": "ac2_ac2",
+   "format": "$AC2$",
+   "alg": "aes-cbc-hmac-sha256-samekey",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "CBC HMAC same key (legacy)",
+   "cipher_b64": "JEFDMiT4Ah3TOv7IdD81VCZzzZ66zj5Czgz8F7a9u0pWGYkJBmY9NVg7UM+cmMoeL5ZN07Ns8M5KI876TM0f7Omefdlf05xUce8rsLc+lv63VoDydITjoFmQBUzHhGFqywFC3w4=",
+   "salt_hex": "f8021dd33afec8743f35542673cd9eba",
+   "iv_hex": "ce3e42ce0cfc17b6bdbb4a5619890906",
+   "kdf": {
+    "iterations": 600000,
+    "hash": "sha256",
+    "dk_len": 32
+   }
+  },
+  {
+   "name": "chacha_cc2",
+   "format": "$CC2$",
+   "alg": "chacha20-poly1305-argon2id-aad",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "chacha payload cc2",
+   "cipher_b64": "JENDMiR+fWzXb2U14a+NYJdLgCqGetTZt7NW2NyvpBLBgkH4z88uNfwrQRu6+xvbP6LC3MkDNxUbsEIJ3AZmer09Jg==",
+   "salt_hex": "7e7d6cd76f6535e1af8d60974b802a86",
+   "nonce_hex": "7ad4d9b7b356d8dcafa412c1",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "chacha_cc1",
+   "format": "$CC1$",
+   "alg": "chacha20-poly1305-argon2id-noaad",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "chacha payload cc1",
+   "cipher_b64": "JENDMSRWg7t8E1O5t3NlRPm0OrTueQkaUUq27N1m+9Lz6KrbfYilRUtq7pZL94nQNRsf1N+ZfuPFz26YIR9wz/DXIw==",
+   "salt_hex": "5683bb7c1353b9b7736544f9b43ab4ee",
+   "nonce_hex": "79091a514ab6ecdd66fbd2f3",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "xs1_std",
+   "format": "$XS1$",
+   "alg": "xchacha20-poly1305-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "xchacha payload xs1_std",
+   "cipher_b64": "JFhTMSQAAQAAAwSFmMiUr09DiLJl+xguVC0NbWCCjbifbQe8lqobJf83RmLkeHos6k4mvDuiMnCSEfNlbChxyAD9MAaV/uIuC2/AWet/60xfDrAWmLT+DQbX",
+   "kdf_header_hex": "000100000304",
+   "salt_hex": "8598c894af4f4388b265fb182e542d0d",
+   "nonce_hex": "6d60828db89f6d07bc96aa1b25ff374662e4787a2cea4e26",
+   "kdf": {
+    "time": 3,
+    "memory_kib": 65536,
+    "parallelism": 4
+   }
+  },
+  {
+   "name": "xs1_high",
+   "format": "$XS1$",
+   "alg": "xchacha20-poly1305-argon2id",
+   "password": "CorrectHorseBatteryStaple9",
+   "plaintext": "xchacha payload xs1_high",
+   "cipher_b64": "JFhTMSQABAAABAR7OCTCxZ3Z8PKaDmTog7XkcICZScgYro5S103IwHplzKn5d5S3zGt8tuKOLxk2qB+lg1615FF8drCHljLt1m37QUutS429mFCRWLTTj53+Dg==",
+   "kdf_header_hex": "000400000404",
+   "salt_hex": "7b3824c2c59dd9f0f29a0e64e883b5e4",
+   "nonce_hex": "70809949c818ae8e52d74dc8c07a65cca9f97794b7cc6b7c",
+   "kdf": {
+    "time": 4,
+    "memory_kib": 262144,
+    "parallelism": 4
+   }
+  }
+ ],
+ "files": [
+  {
+   "name": "cp4_file_small",
+   "format": "$CP4$",
+   "password": "CorrectHorseBatteryStaple9",
+   "plain_sha256": "c6117cd47f6b52aeb60af459ba66c1b4e06d21e434894daa725ec5d811bdbfa6",
+   "plain_size": 20480,
+   "enc_file": "cp4_file_small.enc",
+   "plain_file": "cp4_file_small.txt",
+   "head_hex": "2443503424748203bbed0e52120306c992e5c4f0b86b0f3a0ccf584090db643a2fa19c2f811971d0aedb25878cb69cd62a09cce60a4f880c94357219cf1e1c78ee9822209d5382b38c1f45510fecc620"
+  },
+  {
+   "name": "cp4_file_multiblock",
+   "format": "$CP4$",
+   "password": "CorrectHorseBatteryStaple9",
+   "plain_sha256": "ee468653ec6d1ddeceef793df49afddbb4a4bc7218dd0de4342d328ca81cb9b2",
+   "plain_size": 2101248,
+   "enc_file": "cp4_file_multiblock.enc",
+   "plain_file": "cp4_file_multiblock.txt",
+   "head_hex": "2443503424f15a161de036035e5064bf396dbd9524f7dc231c2a1f4c73ef1bff78ab59f59d1ceec584e0c809097a88a8d34af5a0ff0968e382fd36889c80ac193ae5147a226641cc657a473018c53a3e"
+  },
+  {
+   "name": "xs1_file_small",
+   "format": "$XS1$",
+   "password": "CorrectHorseBatteryStaple9",
+   "plain_sha256": "b230aac5023f82346eaed6f7fc6fb4d225b70356b61e0fc1a319717ad152aa25",
+   "plain_size": 20480,
+   "enc_file": "xs1_file_small.enc",
+   "plain_file": "xs1_file_small.txt",
+   "head_hex": "2458533124000100000304f86ce95355808ce6a6e085b17e636966b1522e6b7d4ba2b5943cc836072b51754be1ad2e6af13f71400e993c5fd79222610228f26bac88e5203148b290f6e639cde232c7d2"
+  },
+  {
+   "name": "xs1_file_multiblock",
+   "format": "$XS1$",
+   "password": "CorrectHorseBatteryStaple9",
+   "plain_sha256": "336177501fe7ae6f34f194bb6675600336786d6b0a7009efc6358a12e774ade8",
+   "plain_size": 2101248,
+   "enc_file": "xs1_file_multiblock.enc",
+   "plain_file": "xs1_file_multiblock.txt",
+   "head_hex": "245853312400010000030422242702850c3b58f680039410708e12f4d4e0c9d09935f6159bba2a4204424537bbf4ea09b1b91b2a4e9099d5913ea87b4a1d660393789914b233446bc06ccf789ac9dd66"
+  },
+  {
+   "name": "xs1_file_high",
+   "format": "$XS1$",
+   "password": "CorrectHorseBatteryStaple9",
+   "plain_sha256": "8afce9e8fb3a5de1af56cc0360f10b7d3f31e30899dafe9c1e27405736b3105f",
+   "plain_size": 65536,
+   "enc_file": "xs1_file_high.enc",
+   "plain_file": "xs1_file_high.txt",
+   "head_hex": "2458533124000400000404587b332fcc14e8b69d9b9a98302ad7fa7caed236dddb05e1322ecfe5772f327fd0c9ac58791065904afaec5034abb27c4c6dec22a24e1b083701b53d7fd521c2067e9dd074"
+  }
+ ],
+ "meta": {
+  "source": "CryptPouch v2.13.0 python implementation",
+  "argon2_default": {
+   "time": 3,
+   "memory_kib": 65536,
+   "parallelism": 4
+  },
+  "argon2_high": {
+   "time": 4,
+   "memory_kib": 262144,
+   "parallelism": 4
+  },
+  "pbkdf2_iterations": 600000,
+  "constants": {
+   "salt": 16,
+   "nonce": 12,
+   "tag": 16,
+   "iv": 16,
+   "hmac": 32,
+   "argon2_salt": 16,
+   "xchacha_nonce": 24,
+   "kdf_header": 6,
+   "chunk": 1048576
+  }
+ }
+}

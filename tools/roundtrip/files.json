@@ -1,0 +1,48 @@
+{
+  "files": [
+    {
+      "name": "rt_file_gcm",
+      "alg": "gcm",
+      "secure": false,
+      "password": "CorrectHorseBatteryStaple9",
+      "enc_file": "rt_file_gcm.cp",
+      "plain_file": "rt_file_gcm.bin",
+      "plain_sha256": "65f1467d531f7b672df01554a26dc5abce601530fdd5d08ecdfdf2e7e202c9b1",
+      "plain_size": 2097452,
+      "format": "$CP4$"
+    },
+    {
+      "name": "rt_file_xchacha",
+      "alg": "xchacha20",
+      "secure": false,
+      "password": "CorrectHorseBatteryStaple9",
+      "enc_file": "rt_file_xchacha.cp",
+      "plain_file": "rt_file_xchacha.bin",
+      "plain_sha256": "65f1467d531f7b672df01554a26dc5abce601530fdd5d08ecdfdf2e7e202c9b1",
+      "plain_size": 2097452,
+      "format": "$XS1$"
+    },
+    {
+      "name": "rt_file_xchacha_high",
+      "alg": "xchacha20",
+      "secure": true,
+      "password": "CorrectHorseBatteryStaple9",
+      "enc_file": "rt_file_xchacha_high.cp",
+      "plain_file": "rt_file_xchacha_high.bin",
+      "plain_sha256": "f0ff817ba2d2fd631c672c17b83bc0ad96400c7605112609ae1a087fff1cbfe8",
+      "plain_size": 65536,
+      "format": "$XS1$"
+    },
+    {
+      "name": "rt_file_gcm_small",
+      "alg": "gcm",
+      "secure": false,
+      "password": "CorrectHorseBatteryStaple9",
+      "enc_file": "rt_file_gcm_small.cp",
+      "plain_file": "rt_file_gcm_small.bin",
+      "plain_sha256": "f0ff817ba2d2fd631c672c17b83bc0ad96400c7605112609ae1a087fff1cbfe8",
+      "plain_size": 65536,
+      "format": "$CP4$"
+    }
+  ]
+}

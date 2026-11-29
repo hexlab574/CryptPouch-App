@@ -1,0 +1,242 @@
+@page "/autodetect"
+@inherits LocalizedPage
+@inject NavigationManager Nav
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("自动识别", "Auto-detect")</h1>
+        <div class="page-sub">@AppState.T("判断一段文本是 CryptPouch 密文、编码还是经典密码，再转到正确的页面处理。",
+            "Work out whether a paste is CryptPouch ciphertext, an encoding or a classical cipher, then open the right page.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">@AppState.T("本地判断", "local only")</span>
+        <span class="badge">@AppState.T("不解密", "no decryption")</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 自动识别" En="How it works · Auto-detect" HintZh="识别顺序与置信度" HintEn="order and confidence">
+    <ul class="hint-list">
+        <li>@AppState.T("密文优先：先检查 CryptPouch 自描述头部。命中后只给出一个结果，并可直接转到文本加密页输入密码解密。",
+            "Ciphertext first: the self-describing CryptPouch header is checked before anything else. A hit returns one result and can jump straight to Text encryption for the password.")</li>
+        <li>@AppState.T("编码与经典密码：没有密文时，合并 Base / 文本编码与经典密码的候选，按置信度排序；最多剥两层外层编码包装后再识别内层密文。低置信度候选只做提示，不会自动转换。",
+            "Encodings and classical ciphers: without a ciphertext, base/text encodings and classical guesses are merged and ranked by confidence; up to two outer encoding layers are peeled before the inner header is matched. Low-confidence guesses are suggestions only and are never transformed automatically.")</li>
+        <li>@AppState.T("隐私：文本只在当前进程内比较，不上传、不写 URL，也不会因为识别而自动解密或解码。",
+            "Privacy: the text is compared inside this process only. Nothing is uploaded, nothing enters the URL, and detection never decrypts or decodes by itself.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="card-title">@AppState.T("待识别文本", "Text to inspect")</div>
+    <textarea @bind="input" @bind:event="oninput" @bind:after="OnInputChanged"
+              placeholder="@AppState.T("粘贴密文、编码文本或经典密码…", "Paste ciphertext, encoded text or a classical cipher…")"></textarea>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="Detect" disabled="@string.IsNullOrWhiteSpace(input)">
+            @AppState.T("识别", "Detect")
+        </button>
+        <button class="btn ghost" @onclick="Clear" disabled="@string.IsNullOrEmpty(input) && results.Count == 0">
+            @AppState.T("清空", "Clear")
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+</div>
+
+@if (results.Count > 0)
+{
+    <div class="card">
+        <div class="card-title">@AppState.T($"识别结果 · {results.Count} 个候选", $"Results · {results.Count} candidate(s)")</div>
+        @for (var index = 0; index < results.Count; index++)
+        {
+            var item = results[index];
+            var best = index == 0;
+            <div class="detect-item @(best ? "best" : "")">
+                <div class="detect-head">
+                    <span class="badge @KindBadge(item.Kind)">@KindLabel(item.Kind)</span>
+                    <span class="detect-name">@DetectionLabel(item)</span>
+                    @if (item.Legacy)
+                    {
+                        <span class="badge warn">@AppState.T("旧格式", "legacy")</span>
+                    }
+                    <span class="badge @ConfidenceBadge(item) detect-score">@item.Confidence.ToString("P0")</span>
+                </div>
+
+                <div class="detect-meter" aria-hidden="true">
+                    <span style="width:@((item.Confidence * 100).ToString("0.#"))%"></span>
+                </div>
+
+                <div class="tip">@ReasonLabel(item)</div>
+
+                <div class="detect-actions">
+                    <button class="btn @(best ? "primary" : "")" @onclick="() => Open(item)">
+                        @ActionLabel(item)
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private string input = "";
+    private string detectedInput = "";
+    private string? message;
+    private string messageKind = "";
+    private readonly List<TextAutoDetection> results = new();
+
+    private void OnInputChanged()
+    {
+        if (string.Equals(input.Trim(), detectedInput, StringComparison.Ordinal))
+            return;
+
+        results.Clear();
+        detectedInput = "";
+        message = null;
+        messageKind = "";
+    }
+
+    private void Detect()
+    {
+        results.Clear();
+        detectedInput = "";
+        message = null;
+        messageKind = "";
+
+        var candidate = input.Trim();
+        if (candidate.Length == 0)
+        {
+            messageKind = "warn";
+            message = AppState.T("先粘贴或输入一段内容。", "Paste or type something first.");
+            return;
+        }
+
+        if (candidate.Length > 1_000_000)
+        {
+            messageKind = "warn";
+            message = AppState.T("内容超过 1 MB，自动识别只处理 1 MB 以内的文本。",
+                "The text is over 1 MB; auto-detect only inspects up to 1 MB.");
+            return;
+        }
+
+        results.AddRange(TextAutoDetector.Detect(candidate));
+        if (results.Count == 0)
+        {
+            messageKind = "warn";
+            message = AppState.T("没有识别到 CryptPouch 密文、编码文本或经典密码。",
+                "No CryptPouch ciphertext, encoding or classical cipher was recognised.");
+            return;
+        }
+
+        detectedInput = candidate;
+        var best = results[0];
+        messageKind = best.Confidence >= 0.85 ? "ok" : "warn";
+        message = best.Kind == TextContentKind.Cipher
+            ? AppState.T($"识别到 {best.Format} 密文（置信度 {best.Confidence:P0}），可转到文本加密页解密。",
+                $"Detected {best.Format} ciphertext ({best.Confidence:P0}); open Text encryption to decrypt.")
+            : AppState.T($"最佳候选是 {DetectionLabel(best)}（置信度 {best.Confidence:P0}），确认后再转到编码页。",
+                $"Best candidate is {DetectionLabel(best)} ({best.Confidence:P0}); check it before opening the encoding page.");
+    }
+
+    private void Open(TextAutoDetection item)
+    {
+        if (string.IsNullOrEmpty(detectedInput))
+            return;
+
+        TextHandoff.Set(item.Payload ?? detectedInput, item.Kind, item.Method, item.Key, item.Legacy);
+
+        // The destination page owns the value now. Do not leave another copy
+        // on this page or in the URL.
+        input = "";
+        detectedInput = "";
+        results.Clear();
+        message = null;
+        messageKind = "";
+
+        Nav.NavigateTo(item.Kind == TextContentKind.Cipher ? "/" : "/encode");
+    }
+
+    private void Clear()
+    {
+        input = "";
+        detectedInput = "";
+        results.Clear();
+        message = null;
+        messageKind = "";
+    }
+
+    private string KindLabel(TextContentKind kind) => kind switch
+    {
+        TextContentKind.Cipher => AppState.T("密文", "Cipher"),
+        TextContentKind.Encoding => AppState.T("编码", "Encoding"),
+        TextContentKind.Classic => AppState.T("经典密码", "Classic"),
+        _ => AppState.T("未知", "Unknown"),
+    };
+
+    private string KindBadge(TextContentKind kind) => kind switch
+    {
+        TextContentKind.Cipher => "ok",
+        TextContentKind.Encoding => "info",
+        TextContentKind.Classic => "warn",
+        _ => "",
+    };
+
+    private string ConfidenceBadge(TextAutoDetection item)
+        => item.Confidence >= 0.85 ? "ok" : "warn";
+
+    private string DetectionLabel(TextAutoDetection item) => item.Kind switch
+    {
+        TextContentKind.Cipher => item.Format ?? "CryptPouch",
+        TextContentKind.Encoding => EncodingLabel(item.Method),
+        TextContentKind.Classic => ClassicLabel(item.Method, item.Key),
+        _ => item.Label,
+    };
+
+    private string ReasonLabel(TextAutoDetection item) => item.Kind switch
+    {
+        TextContentKind.Cipher => item.Method.Length > 0 && item.Method != item.Format
+            ? AppState.T($"外层是 {EncodingLabel(item.Method)} 编码，里面是 {item.Format} 密文；打开解密页时会自动去掉包装。",
+                $"Outer {EncodingLabel(item.Method)} encoding wraps {item.Format} ciphertext; opening decryption removes the wrapper automatically.")
+            : AppState.T("密文头部自带格式与参数，可直接进入解密。",
+                "The ciphertext header carries its format and parameters, so it can go straight to decryption."),
+        TextContentKind.Encoding => AppState.T("字符集、长度与解码后的文本同时符合该编码。",
+            "The alphabet, length and decoded text all fit this encoding."),
+        TextContentKind.Classic => AppState.T("根据字母频率或摩斯语法给出的候选，需要人工确认。",
+            "A candidate from letter frequency or Morse syntax; confirm it before transforming."),
+        _ => item.Reason,
+    };
+
+    private string ActionLabel(TextAutoDetection item) => item.Kind == TextContentKind.Cipher
+        ? AppState.T("转到文本加密页解密", "Open Text encryption to decrypt")
+        : AppState.T("在编码页打开", "Open in Encoding");
+
+    private string EncodingLabel(string value) => value switch
+    {
+        "base64" => "Base64",
+        "base64url" => "Base64URL",
+        "base32" => "Base32",
+        "base32hex" => "Base32hex",
+        "base32crockford" => "Base32 Crockford",
+        "base16" => "Base16",
+        "base58" => "Base58",
+        "base62" => "Base62",
+        "ascii85" => "Ascii85",
+        "url" => AppState.T("URL 百分号编码", "URL percent-encoding"),
+        "html" => AppState.T("HTML 实体", "HTML entities"),
+        "unicode" => AppState.T("Unicode 转义", "Unicode escapes"),
+        _ => value,
+    };
+
+    private string ClassicLabel(string value, string classicKey) => value switch
+    {
+        "caesar" => classicKey.Length > 0
+            ? AppState.T($"凯撒（位移 {classicKey}）", $"Caesar (shift {classicKey})")
+            : "Caesar",
+        "rot13" => "ROT13",
+        "atbash" => "Atbash",
+        "morse" => AppState.T("摩斯电码", "Morse"),
+        _ => value,
+    };
+}

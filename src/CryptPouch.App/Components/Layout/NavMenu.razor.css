@@ -1,0 +1,4 @@
+/* Scoped styles for NavMenu intentionally left empty.
+   The template's `.nav-item` padding, link colours and `.nav-scrollable`
+   collapse rules were overridden by higher specificity than the shared shell
+   CSS and fought the grouped navigation. app.css owns the nav look now. */

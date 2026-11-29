@@ -1,0 +1,5 @@
+/* Scoped styles for MainLayout intentionally left empty.
+   The Blazor Hybrid template shipped a `.sidebar` background gradient here; it
+   was a leftover from the sample, sat at higher specificity than app.css and
+   overrode the theme tokens (visible as a navy-purple rail in light mode).
+   All layout and theme rules live in wwwroot/css/app.css. */

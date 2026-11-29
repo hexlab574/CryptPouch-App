@@ -1,0 +1,406 @@
+@page "/batch"
+@inherits LocalizedPage
+@inject PlatformFileService Files
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("批量与打包", "Batch and pack")</h1>
+        <div class="page-sub">@AppState.T("整目录加密 / 还原，或把目录打成一个可分享的加密卷。", "Encrypt a whole folder, restore it, or pack a folder into one shareable volume.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">manifest</span>
+        <span class="badge">zip-slip safe</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 批量与打包" En="How it works · Batch and pack" HintZh="清单、过滤与删除" HintEn="manifest, filter, deletion">
+    <ul class="hint-list">
+        <li>@AppState.T("批量加密：遍历目录、按文件名过滤（支持 * 与 ?），每个文件生成独立 .cp 卷，并写一份含 SHA-256 的 manifest，之后可按 manifest 还原。",
+            "Batch: walks the folder, filters names (* and ? allowed), writes one .cp per file plus a SHA-256 manifest, and can restore from that manifest later.")</li>
+        <li>@AppState.T("打包：把整个目录压成一个加密卷，适合发给别人；解包时有 zip-slip 防护，路径不会逃出目标目录。",
+            "Pack: turns the whole folder into one encrypted volume that is easy to share. Unpacking rejects zip-slip paths that try to escape the target folder.")</li>
+        <li>@AppState.T("删除明文：勾选后只有加密成功才删除源文件，失败会保留；删除不可撤销，第一次用建议先不勾。",
+            "Delete plaintext: only runs after a successful encryption; a failure keeps the source. Deletion is irreversible, so leave it off for the first run.")</li>
+        <li>@AppState.T("Android：先把文件导入应用沙盒，再批量或打包；结果可「保存到手机」到下载目录。密码同样限制 1–128 字符。",
+            "Android: import files into the app sandbox first, then batch or pack; \"Save to device\" puts results in Downloads. Passwords are also 1-128 characters.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="card-title">@AppState.T("工作目录", "Working folder")</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <input type="text" class="cipher" @bind="directory" placeholder="@Files.SandboxDirectory" />
+        <button class="btn ghost" @onclick="() => directory = Files.SandboxDirectory">@AppState.T("使用沙盒目录", "Use sandbox")</button>
+    </div>
+    <div class="tip">@AppState.T("Android 上先把文件导入沙盒，再执行批量或打包。", "On Android, import files into the sandbox first, then batch or pack them.")</div>
+
+    <div class="btn-row">
+        <button class="btn" @onclick="ImportAsync">@AppState.T("导入文件到沙盒", "Import into sandbox")</button>
+        @if (OperatingSystem.IsAndroid())
+        {
+            <button class="btn" @onclick="ImportManyAsync" disabled="@busy">@AppState.T("导入多个文件", "Import several")</button>
+            <button class="btn" @onclick="ImportFolderAsync" disabled="@busy">@AppState.T("导入整个文件夹", "Import a whole folder")</button>
+        }
+    </div>
+
+    <div class="grid-2" style="margin-top:16px;">
+        <div>
+            <label class="field-label">@AppState.T("文件名过滤（支持 * 与 ?）", "Name filter (* and ?)")</label>
+            <input type="text" @bind="pattern" placeholder="*" />
+        </div>
+        <div>
+            <label class="field-label">@AppState.T("密码", "Password")</label>
+            <input type="password" @bind="password" maxlength="128" autocomplete="off" />
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px;">
+        <div>
+            <label class="field-label">@AppState.T("算法", "Algorithm")</label>
+            <select @bind="algorithm">
+                <option value="@TextCipher.AlgXChaCha">XChaCha20-Poly1305 ($XS1$)</option>
+                <option value="@TextCipher.AlgGcm">AES-256-GCM ($CP4$)</option>
+            </select>
+        </div>
+        <div>
+            <label class="field-label">@AppState.T("选项", "Options")</label>
+            <label class="switch" style="padding-top:10px;">
+                <input type="checkbox" @bind="secureNow" />
+                @AppState.T("高安全档", "High cost")
+            </label>
+            <br />
+            <label class="switch" style="padding-top:8px;">
+                <input type="checkbox" @bind="removePlain" />
+                @AppState.T("加密成功后删除明文", "Delete plaintext after success")
+            </label>
+        </div>
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="BatchEncryptAsync" disabled="@busy">@AppState.T("批量加密", "Encrypt folder")</button>
+        <button class="btn" @onclick="BatchDecryptAsync" disabled="@busy">@AppState.T("按 manifest 还原", "Restore from manifest")</button>
+        <button class="btn" @onclick="PackAsync" disabled="@busy">@AppState.T("打包成加密卷", "Pack to volume")</button>
+        <button class="btn" @onclick="UnpackAsync" disabled="@busy">@AppState.T("解包加密卷", "Unpack volume")</button>
+        @if (lastOutput is not null)
+        {
+            <button class="btn" @onclick="ShareLastAsync">@AppState.T("分享加密卷", "Share volume")</button>
+            @if (OperatingSystem.IsAndroid())
+            {
+                <button class="btn" @onclick="SaveLastAsync">@AppState.T("保存到手机", "Save to device")</button>
+            }
+        }
+    </div>
+
+    @if (busy || progress > 0)
+    {
+        <div class="bar"><span style="width:@($"{Math.Clamp(progress * 100, 0, 100):F0}%")"></span></div>
+        <div class="tip">@stage</div>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(log))
+{
+    <div class="card">
+        <div class="card-title">@AppState.T("执行记录", "Run log")</div>
+        <textarea class="cipher" style="min-height:180px;" readonly value="@log"></textarea>
+    </div>
+}
+
+@code {
+    private string directory = "";
+    private string pattern = "*";
+    private string password = "";
+    private bool secureNow = AppState.Secure;
+    private bool removePlain;
+    private string algorithm = AppState.Algorithm;
+    private bool busy;
+    private double progress;
+    private string stage = "";
+    private string log = "";
+    private string? lastOutput;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        directory = Files.SandboxDirectory;
+    }
+
+    private void Append(string line)
+    {
+        log = string.IsNullOrEmpty(log) ? line : log + "\n" + line;
+    }
+
+    private IProgress<ProgressInfo> Reporter() => new UiProgress(p =>
+    {
+        progress = p.Fraction;
+        stage = p.Stage;
+    });
+
+    private async Task ImportAsync()
+    {
+        try
+        {
+            var picked = await Files.PickAsync(AppState.T("导入到沙盒", "Import into sandbox"));
+            if (picked is null)
+                return;
+
+            var target = Path.Combine(Files.SandboxDirectory,
+                PlatformFileService.Sanitize(picked.Name));
+            var index = 2;
+            while (File.Exists(target) && !Path.GetFullPath(picked.Path).Equals(Path.GetFullPath(target)))
+            {
+                target = Path.Combine(Files.SandboxDirectory,
+                    $"{Path.GetFileNameWithoutExtension(picked.Name)}-{index}{Path.GetExtension(picked.Name)}");
+                index++;
+            }
+            if (!Path.GetFullPath(picked.Path).Equals(Path.GetFullPath(target)))
+                File.Copy(picked.Path, target, overwrite: false);
+
+            directory = Files.SandboxDirectory;
+            Append(AppState.T($"已导入 {picked.Name}", $"Imported {picked.Name}"));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"导入失败：{ex.Message}", $"Import failed: {ex.Message}"));
+        }
+    }
+
+    private bool RequirePassword()
+    {
+        if (!string.IsNullOrEmpty(password))
+            return true;
+        Append(AppState.T("先输入密码，再执行批量或打包。", "Type a password before running batch or pack."));
+        return false;
+    }
+
+    private string Describe(Exception ex)
+    {
+        Diagnostics.Record("batch", ex);
+        var text = AppState.T($"{ex.GetType().Name}：{ex.Message}",
+            $"{ex.GetType().Name}: {ex.Message}");
+        if (ex is PlatformNotSupportedException)
+            text += AppState.T("（当前平台不支持批量里的某一步；打开 设置 → 开发者选项 → 平台兼容自检 可定位到具体步骤。）",
+                " (one step of this batch is unsupported on this platform; run Settings -> Developer options -> Platform self-test to pinpoint it.)");
+        return text;
+    }
+
+    private async Task BatchEncryptAsync()
+    {
+        if (!RequirePassword())
+            return;
+        busy = true;
+        progress = 0;
+        stage = "";
+        try
+        {
+            var report = await CryptoService.EncryptDirectoryAsync(directory, password, algorithm, secureNow,
+                pattern, removePlain, Reporter());
+            progress = 1;
+            Append(AppState.T(
+                $"批量加密完成：{report.Count} 个文件，共 {PlatformFileService.HumanSize(report.TotalBytes)}",
+                $"Encrypted {report.Count} files, {PlatformFileService.HumanSize(report.TotalBytes)} total"));
+            Append(AppState.T($"manifest：{report.ManifestPath}", $"manifest: {report.ManifestPath}"));
+            if (!removePlain)
+                Append(AppState.T("明文保留在原目录。", "Plaintext kept in place."));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"批量加密失败：{Describe(ex)}", $"Batch encrypt failed: {Describe(ex)}"));
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task BatchDecryptAsync()
+    {
+        if (!RequirePassword())
+            return;
+        busy = true;
+        progress = 0;
+        try
+        {
+            var manifest = Path.Combine(directory, ".cryptpouch-manifest.json");
+            if (!File.Exists(manifest))
+            {
+                Append(AppState.T("该目录没有 .cryptpouch-manifest.json。", "No .cryptpouch-manifest.json in that folder."));
+                return;
+            }
+
+            var (count, mismatched) = await CryptoService.DecryptDirectoryAsync(manifest, password, Reporter());
+            progress = 1;
+            Append(AppState.T($"还原 {count} 个文件，校验失败 {mismatched} 个", $"Restored {count} files, {mismatched} hash mismatches"));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"还原失败：{Describe(ex)}", $"Restore failed: {Describe(ex)}"));
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task PackAsync()
+    {
+        if (!RequirePassword())
+            return;
+        busy = true;
+        progress = 0;
+        try
+        {
+            var suggested = Path.GetFileName(directory.TrimEnd('\\', '/')) is { Length: > 0 } name
+                ? name + ".pack.cp"
+                : "pack.cp";
+            var output = Files.NextOutputPath(suggested);
+            var outcome = await CryptoService.PackDirectoryAsync(directory, output, password, algorithm,
+                secureNow, Reporter());
+            progress = 1;
+            lastOutput = outcome.OutputPath;
+            var line = AppState.T($"已打包：{outcome.OutputPath}", $"Packed: {outcome.OutputPath}");
+            if (OperatingSystem.IsAndroid())
+            {
+                var published = await Files.PublishResultAsync(outcome.OutputPath,
+                    Path.GetFileName(outcome.OutputPath));
+                if (published is not null)
+                    line += AppState.T($" · 已放到 {published}", $" · saved to {published}");
+            }
+            Append(line);
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"打包失败：{Describe(ex)}", $"Pack failed: {Describe(ex)}"));
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task UnpackAsync()
+    {
+        if (!RequirePassword())
+            return;
+        try
+        {
+            var picked = await Files.PickAsync(AppState.T("选择 .pack.cp 加密卷", "Choose a .pack.cp volume"));
+            if (picked is null)
+                return;
+
+            busy = true;
+            progress = 0;
+            var destination = Path.Combine(Files.SandboxDirectory,
+                "unpacked-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            var written = await CryptoService.UnpackAsync(picked.Path, destination, password, Reporter());
+            progress = 1;
+            Append(AppState.T($"解包 {written} 个文件到 {destination}", $"Unpacked {written} files into {destination}"));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"解包失败：{Describe(ex)}", $"Unpack failed: {Describe(ex)}"));
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ImportManyAsync()
+    {
+        try
+        {
+            var items = await Files.PickManyAsync(AppState.T("选择要导入的文件", "Choose files"));
+            if (items.Count == 0)
+                return;
+
+            foreach (var item in items)
+            {
+                var target = UniqueInSandbox(Path.Combine(Files.SandboxDirectory,
+                    PlatformFileService.Sanitize(item.Name)));
+                if (!Path.GetFullPath(item.Path).Equals(Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                    File.Copy(item.Path, target, overwrite: false);
+            }
+
+            directory = Files.SandboxDirectory;
+            Append(AppState.T($"已导入 {items.Count} 个文件到沙盒", $"Imported {items.Count} files into the sandbox"));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"导入失败：{ex.Message}", $"Import failed: {ex.Message}"));
+        }
+    }
+
+    private async Task ImportFolderAsync()
+    {
+        busy = true;
+        progress = 0;
+        var lines = 0;
+        try
+        {
+            var result = await Files.ImportFolderAsync(Files.SandboxDirectory,
+                line =>
+                {
+                    if (lines++ < 40)
+                        Append(line);
+                });
+
+            if (result.Files == 0)
+            {
+                Append(AppState.T("没有导入任何文件（已取消或文件夹为空）。", "Nothing imported (cancelled or the folder is empty)."));
+                return;
+            }
+
+            directory = Files.SandboxDirectory;
+            Append(AppState.T($"已导入 {result.Files} 个文件，共 {PlatformFileService.HumanSize(result.Bytes)}",
+                $"Imported {result.Files} files, {PlatformFileService.HumanSize(result.Bytes)} total"));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"导入文件夹失败：{ex.Message}", $"Folder import failed: {ex.Message}"));
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string UniqueInSandbox(string target)
+    {
+        if (!File.Exists(target))
+            return target;
+        var stem = Path.GetFileNameWithoutExtension(target);
+        var ext = Path.GetExtension(target);
+        for (var i = 2; i < 10_000; i++)
+        {
+            var candidate = Path.Combine(Path.GetDirectoryName(target)!, $"{stem}-{i}{ext}");
+            if (!File.Exists(candidate))
+                return candidate;
+        }
+        return Path.Combine(Path.GetDirectoryName(target)!, Guid.NewGuid().ToString("N") + ext);
+    }
+
+    private async Task ShareLastAsync()
+    {
+        if (lastOutput is null)
+            return;
+        await Files.ShareAsync(lastOutput, Path.GetFileName(lastOutput));
+    }
+
+    private async Task SaveLastAsync()
+    {
+        if (lastOutput is null)
+            return;
+        try
+        {
+            var saved = await Files.SaveToDeviceAsync(lastOutput, Path.GetFileName(lastOutput));
+            if (saved is null)
+                return; // cancelled
+            Append(AppState.T("已保存到你选择的位置。", "Saved to the location you picked."));
+        }
+        catch (Exception ex)
+        {
+            Append(AppState.T($"保存失败：{ex.Message}", $"Save failed: {ex.Message}"));
+        }
+    }
+}

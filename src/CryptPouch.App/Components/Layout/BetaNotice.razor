@@ -1,0 +1,37 @@
+@inherits LocalizedPage
+
+@if (!AppState.BetaNoticeSeen && !dismissed)
+{
+    <div class="modal-backdrop">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="beta-title">
+            <div class="modal-kicker">CRYPTPOUCH · v@(ProjectVersion)</div>
+            <h2 class="modal-title" id="beta-title">@AppState.T("关于 CryptPouch", "About CryptPouch")</h2>
+            <p class="modal-body">@AppState.T(
+                $"CryptPouch 是一款离线优先的 AES-256 加密工具箱，Windows 与 Android 共用同一套 C# 加密核心，支持文本/文件加密、Argon2id、XChaCha20-Poly1305、RSA、哈希和编码。当前版本 {ProjectVersion}。(=^▽^=)",
+                $"CryptPouch is an offline-first AES-256 encryption toolbox. Windows and Android share one C# crypto core, with text/file encryption, Argon2id, XChaCha20-Poly1305, RSA, hashing and encoding. Version {ProjectVersion}. (=^▽^=)")</p>
+            <p class="modal-body other">@AppState.T(
+                $"CryptPouch is an offline-first AES-256 encryption toolbox. Windows and Android share one C# crypto core, with text/file encryption, Argon2id, XChaCha20-Poly1305, RSA, hashing and encoding. Version {ProjectVersion}. (=^▽^=)",
+                $"CryptPouch 是一款离线优先的 AES-256 加密工具箱，Windows 与 Android 共用同一套 C# 加密核心，支持文本/文件加密、Argon2id、XChaCha20-Poly1305、RSA、哈希和编码。当前版本 {ProjectVersion}。(=^▽^=)")</p>
+            <label class="switch modal-check">
+                <input type="checkbox" @bind="dontRemind" />
+                @AppState.T("不再提醒", "Do not remind me again")
+            </label>
+            <div class="btn-row">
+                <button class="btn primary" @onclick="Dismiss">@AppState.T("知道了", "Got it")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const string ProjectVersion = "2.18.3";
+    private bool dismissed;
+    private bool dontRemind;
+
+    private void Dismiss()
+    {
+        if (dontRemind)
+            AppState.BetaNoticeSeen = true;
+        dismissed = true;
+    }
+}

@@ -1,0 +1,28 @@
+CryptPouch encrypts text and files on the device. It has no account system and makes no network call: every ciphertext is produced and consumed locally, and the app never stores plaintext or passwords on disk.
+
+WHAT IT DOES
+
+- Text encryption and decryption with self-describing ciphertext formats.
+- File encryption and decryption in 1 MiB chunks; XChaCha20 volumes up to 200 GiB.
+- Batch encryption of a directory with a SHA-256 manifest, and packing a directory into one volume.
+- Hashes: MD5, SHA-1, SHA-256 and SHA-512, for text and files.
+- RSA 2048, 3072 and 4096 bit, OAEP with SHA-256, PEM import and export, optional passphrase protection.
+- Password generator and strength report with dictionary words, years and keyboard runs.
+- Encoding board with 12 encodings and 10 classical ciphers.
+- Auto-detect: recognises a CryptPouch header, an encoding wrapper around it, plain encodings and classical ciphers.
+- Repair: a format-only check that removes transport wrappers and reports damage it cannot fix.
+
+SECURITY MODEL
+
+- AES-256-GCM, XChaCha20-Poly1305, ChaCha20-Poly1305, and AES-256-CBC with HMAC-SHA256 in encrypt-then-MAC order.
+- Key derivation with Argon2id, 16-byte random salt: 64 MiB and 3 passes by default, 256 MiB and 4 passes in high security mode.
+- Every format header carries the format marker, KDF parameters, salt and nonce, and every pack is authenticated by its AEAD tag.
+- Passwords are 1 to 128 UTF-8 characters. Empty passwords are rejected.
+- Clipboard auto-clear, and a screen guard that blocks screenshots and screen recording on Android.
+
+HONEST LIMITS
+
+- The repair tool works on the format layer only. It does not decrypt, does not ask for a password and does not rebuild missing, truncated or tampered AEAD bytes; integrity is decided by the authentication tag alone.
+- Legacy formats are kept so old data stays readable. Re-encrypt important data with $XS1$ or $CP4$.
+- Text encryption is meant for short messages; use file volumes for larger data.
+- The Android manifest declares INTERNET and ACCESS_NETWORK_STATE because the MAUI template adds them. The app opens no outbound connection; the UI is served from a local asset host.

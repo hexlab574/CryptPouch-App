@@ -1,0 +1,70 @@
+@using Microsoft.AspNetCore.Components.Routing
+@inherits LocalizedPage
+
+@{
+    var groups = new (string Zh, string En, (string Href, string Icon, string Zh, string En, string Tag)[] Items)[]
+    {
+        ("加密", "Encrypt", new[]
+        {
+            ("/", "\u25C6", "文本加密", "Text", ""),
+            ("/files", "\u25A4", "文件加密", "Files", ""),
+            ("/batch", "\u25A6", "批量与打包", "Batch", ""),
+        }),
+        ("工具", "Tools", new[]
+        {
+            ("/autodetect", "\u2315", "自动识别", "Auto-detect", ""),
+            ("/repair", "\u2702", "密文修复", "Repair", ""),
+            ("/hash", "#", "哈希校验", "Hash", ""),
+            ("/rsa", "\u25CB", "RSA 密钥", "RSA", ""),
+            ("/password", "\u25CE", "密码工具", "Passwords", ""),
+        }),
+        ("编码", "Encodings", new[]
+        {
+            ("/encode", "\u2317", "编码与经典密码", "Base & ciphers", "beta"),
+        }),
+        ("系统", "System", new[]
+        {
+            ("/settings", "\u2699", "设置", "Settings", ""),
+        }),
+    };
+}
+
+<div class="sidebar-head">
+    <div class="brand">
+        <div class="brand-mark">&#9672;</div>
+        <div class="brand-text">
+            <div class="brand-name">CryptPouch</div>
+            <div class="brand-sub">v2.18.3 / Win + Android</div>
+        </div>
+    </div>
+    <button class="nav-toggle" type="button" aria-label="菜单" aria-expanded="false"
+            onclick="window.cp.toggleNav()">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+    </button>
+</div>
+
+<nav class="nav-scroll" onclick="window.cp.closeNav()">
+@foreach (var group in groups)
+{
+    <div class="nav-group">@AppState.T(group.Zh, group.En)</div>
+    @foreach (var item in group.Items)
+    {
+        <NavLink class="nav-item" href="@item.Href"
+                 Match="@(item.Href == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+            <span class="nav-icon">@item.Icon</span>
+            <span>@AppState.T(item.Zh, item.En)</span>
+            @if (item.Tag == "beta")
+            {
+                <span class="badge beta tiny">β</span>
+            }
+        </NavLink>
+    }
+}
+</nav>
+
+<div class="sidebar-foot">
+    <div>@AppState.T("Argon2id + AEAD", "Argon2id + AEAD")</div>
+    <div>@AppState.T("与 Python CLI 互通", "Python CLI compatible")</div>
+</div>

@@ -1,0 +1,400 @@
+﻿@page "/"
+@inherits LocalizedPage
+@using RepairCore = CryptPouch.Core.CipherRepair
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("文本加密", "Text encryption")</h1>
+        <div class="page-sub">@AppState.T("Argon2id 派生 + AEAD，加完直接交给对方或粘进 CLI。", "Argon2id derivation + AEAD, ready for the CLI or a chat window.")</div>
+    </div>
+    <div class="page-tools">
+        <div class="pill-row">
+            <span class="badge info">@AppState.T("8 种格式互通", "8 formats")</span>
+            <span class="badge">@AppState.AlgorithmLabel(algorithm)</span>
+        </div>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 文本加密" En="How it works · Text encryption" HintZh="格式、字符与上限" HintEn="formats, characters, limits">
+    <ul class="hint-list">
+        <li>@AppState.T("字符：明文按 UTF-8 处理，中文、英文、日文、韩文、阿拉伯文、西里尔文、emoji、换行与标点都能原样还原；不做 Unicode 归一化，组合字符与预组合字符按字节区分。密码 1–128 个字符，空密码会被拒绝。",
+            "Characters: plaintext is UTF-8, so Chinese, English, Japanese, Korean, Arabic, Cyrillic, emoji, line breaks and punctuation round-trip exactly. No Unicode normalisation is applied, so composed and decomposed forms remain byte-distinct. Passwords are 1-128 characters; empty passwords are rejected.")</li>
+        <li>@AppState.T("格式：新加密默认 $XS1$（XChaCha20-Poly1305，256 位密钥、24 字节 nonce）；也可选 $CP4$（AES-256-GCM）。解密会自动识别 8 种历史格式，旧格式会提示升级。",
+            "Formats: new text defaults to $XS1$ (XChaCha20-Poly1305, 256-bit key, 24-byte nonce) or $CP4$ (AES-256-GCM). Decryption auto-detects all 8 historical formats and flags legacy ones with an upgrade hint.")</li>
+        <li>@AppState.T("认证：AEAD 同时保护机密性与完整性；密文头部（格式、KDF 参数、salt、nonce）参与认证，改动一个字节就会解密失败，不会输出半截明文。",
+            "Authentication: AEAD protects confidentiality and integrity together. The header (format, KDF parameters, salt, nonce) is authenticated, so a single changed byte fails the whole decryption instead of releasing partial plaintext.")</li>
+        <li>@AppState.T("成本：标准档 Argon2id 64 MiB / 3 轮；高安全档 256 MiB / 4 轮，参数写在密文头部，换机器也能按原成本解密。",
+            "Cost: standard is Argon2id 64 MiB / 3 passes; high is 256 MiB / 4 passes. The parameters travel in the ciphertext header, so any machine decrypts with the original cost.")</li>
+        <li>@AppState.T("输出：密文是一段 Base64 文本，可直接粘贴到聊天窗口、邮件或命令行；本应用不会把明文或密码写进日志。",
+            "Output: ciphertext is Base64 text you can paste into a chat, mail or the CLI. Plaintext and passwords are never written to logs.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+        <div class="seg" style="--seg-n:2;--seg-i:@(decryptMode ? 1 : 0)">
+            <button class="@(decryptMode ? "" : "on")" @onclick="() => SetMode(false)">@AppState.T("加密", "Encrypt")</button>
+            <button class="@(decryptMode ? "on" : "")" @onclick="() => SetMode(true)">@AppState.T("解密", "Decrypt")</button>
+        </div>
+
+        @if (!decryptMode)
+        {
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <select style="width:auto;min-width:210px;" @bind="algorithm">
+                    @foreach (var alg in TextCipher.Algorithms)
+                    {
+                        <option value="@alg">@AppState.AlgorithmLabel(alg)</option>
+                    }
+                </select>
+                <label class="switch" title="@AppState.T("256 MiB / 4 轮 Argon2id", "256 MiB / 4 passes Argon2id")">
+                    <input type="checkbox" @bind="secureNow" />
+                    @AppState.T("高安全档", "High security")
+                </label>
+            </div>
+        }
+    </div>
+
+    @if (!decryptMode)
+    {
+        <div class="grid-2 mode-pane" style="margin-top:16px;">
+            <div>
+                <label class="field-label">@AppState.T("明文", "Plaintext")</label>
+                <textarea @bind="plaintext" @bind:event="oninput" @bind:after="OnPlaintextInput" placeholder="@AppState.T("要保护的内容…", "What needs protecting…")"></textarea>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("密文（Base64）", "Ciphertext (Base64)")</label>
+                <textarea class="cipher" readonly value="@ciphertext" placeholder="@AppState.T("加密结果会出现在这里", "The result appears here")"></textarea>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="mode-pane">
+            <div style="margin-top:16px;">
+                <label class="field-label">@AppState.T("密文（Base64）", "Ciphertext (Base64)")</label>
+                <textarea class="cipher" @bind="ciphertext" placeholder="@AppState.T("粘贴任何 CryptPouch 密文，含旧格式", "Paste any CryptPouch ciphertext, legacy formats included")"></textarea>
+            </div>
+            <div style="margin-top:14px;">
+                <label class="field-label">@AppState.T("明文", "Plaintext")</label>
+                <textarea readonly value="@plaintext" placeholder="@AppState.T("解密结果会出现在这里", "The plaintext appears here")"></textarea>
+            </div>
+        </div>
+    }
+
+    <div style="margin-top:16px;">
+        <label class="field-label">@AppState.T("密码", "Password")</label>
+        <div style="display:flex;gap:10px;">
+            <input type="@(showPassword ? "text" : "password")" @bind="password" maxlength="128" autocomplete="off"
+                   placeholder="@AppState.T("最多 128 字符", "Up to 128 characters")" />
+            <button class="btn ghost" @onclick="() => showPassword = !showPassword">@(showPassword ? AppState.T("隐藏", "Hide") : AppState.T("显示", "Show"))</button>
+        </div>
+        <div class="tip">@AppState.T("密码只用于本次运算，不会写入磁盘；显示按钮仅为核对输入，按完建议再次隐藏。", "The password is used for this operation only and is never written to disk; the Show button is just for double-checking, hide it again afterwards.")</div>
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="RunAsync" disabled="@busy">
+            @(busy ? AppState.T("处理中…", "Working…") : (decryptMode ? AppState.T("解密", "Decrypt") : AppState.T("加密", "Encrypt")))
+        </button>
+        <button class="btn" @onclick="CopyAsync" disabled="@(decryptMode ? plaintext.Length == 0 : ciphertext.Length == 0)">
+            @AppState.T("复制结果", "Copy result")
+        </button>
+        <button class="btn ghost" @onclick="ClearAsync">@AppState.T("清空", "Clear")</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+
+    @if (!string.IsNullOrEmpty(format))
+    {
+        <div class="pill-row" style="margin-top:12px;">
+            <span class="badge ok">@format</span>
+            @if (legacy)
+            {
+                <span class="badge warn">@AppState.T("旧格式", "legacy")</span>
+            }
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("格式说明", "About the formats")</div>
+    <div class="grid-3">
+        <div>
+            <div class="kv"><span class="k">$XS1$</span><span class="v">XChaCha20</span></div>
+            <div class="kv"><span class="k">$CP4$ / $CP3$</span><span class="v">AES-256-GCM</span></div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$AC3$ / $AC2$</span><span class="v">AES-CBC + HMAC</span></div>
+            <div class="kv"><span class="k">$CC2$ / $CC1$</span><span class="v">ChaCha20</span></div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$AG2$</span><span class="v">AES-GCM / PBKDF2</span></div>
+            <div class="kv"><span class="k">@AppState.T("无前缀", "no prefix")</span><span class="v">@AppState.T("最早格式", "oldest")</span></div>
+        </div>
+    </div>
+    <div class="section-note">
+        @AppState.T("解密会自动识别格式，旧格式仍能打开并提示升级；新加密默认 $XS1$（24 字节 nonce + 头部携带 KDF 参数）。",
+                    "Decryption detects the format itself; old volumes still open with an upgrade hint. New text defaults to $XS1$.")
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("加密方案与参数", "Cipher suites and parameters")</div>
+    <div class="grid-2">
+        <div>
+            <div class="kv"><span class="k">$XS1$ · XChaCha20-Poly1305</span><span class="v">256-bit</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("默认方案；24 字节 nonce、16 字节 Poly1305 认证标签，密钥由 Argon2id 派生，适合长文本与大文件卷。",
+                "Default. A 24-byte nonce and a 16-byte Poly1305 tag; the key comes from Argon2id. Suited to long text and file volumes.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$CP4$ · AES-256-GCM</span><span class="v">256-bit</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("硬件 AES 指令加速；12 字节 nonce、16 字节 GCM 标签，格式、salt 与 nonce 一起参与认证。",
+                "Accelerated by hardware AES instructions. A 12-byte nonce and a 16-byte GCM tag; format, salt and nonce are all authenticated.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$AC3$ / $AC2$ · AES-256-CBC + HMAC-SHA256</span><span class="v">256-bit</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("先加密后认证（encrypt-then-MAC），16 字节 IV、32 字节 HMAC；解密前先校验 MAC，避免填充预言。",
+                "Encrypt-then-MAC with a 16-byte IV and a 32-byte HMAC. The MAC is verified before decryption to avoid padding oracles.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$CC2$ / $CC1$ · ChaCha20-Poly1305</span><span class="v">256-bit</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("纯软件实现也能跑满；12 字节 nonce、16 字节标签，主要用于历史密文的兼容解密。",
+                "Runs at full speed even without AES hardware. A 12-byte nonce and a 16-byte tag; kept for legacy ciphertexts.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">Argon2id</span><span class="v">64 MiB/3 · 256 MiB/4</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("16 字节随机 salt、32 字节输出；标准档 64 MiB / 3 轮，高安全档 256 MiB / 4 轮，参数随密文头部保存。",
+                "A 16-byte random salt and 32-byte output; 64 MiB / 3 passes by default, 256 MiB / 4 in high-security mode, stored in the header.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("完整性", "Integrity")</span><span class="v">@AppState.T("1 字节篡改即失败", "1-byte tamper fails")</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("头部与正文一起认证，改动任意一个字节都会整体失败，不会返回半截明文；错误密码同样只报错、不泄露内容。",
+                "Header and body are authenticated together: one changed byte fails the whole operation and no partial plaintext is released. A wrong password only reports an error.")</div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("支持的语言与格式", "Supported languages and formats")</div>
+    <div class="grid-3">
+        <div>
+            <div class="kv"><span class="k">@AppState.T("文本", "Text")</span><span class="v">UTF-8 · Unicode</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("中文、英文、日文、韩文、阿拉伯文、西里尔文、emoji、换行与标点；不做归一化。",
+                "Chinese, English, Japanese, Korean, Arabic, Cyrillic, emoji, line breaks and punctuation; no normalisation.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("文件", "Files")</span><span class="v">@AppState.T("任意字节", "any bytes")</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("zip / 7z / PDF / Office / 图片 / 视频 / APK / EXE 等；按 1 MiB 分块流式处理，不解析容器格式。",
+                "zip, 7z, PDF, Office, images, video, APK, EXE and more; streamed in 1 MiB chunks without parsing the container.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("界面语言", "UI languages")</span><span class="v">中文 / English</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("密文本身与语言无关；同一段密文可在中文或英文界面解密。",
+                "Ciphertext is language-neutral; the same value decrypts in either UI language.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("密码上限", "Password limit")</span><span class="v">128</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("1–128 个字符；空密码拒绝；密码不写入磁盘或日志。",
+                "1-128 characters; empty rejected; never written to disk or logs.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("文件上限", "File limit")</span><span class="v">200 GiB</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("XChaCha 卷上限 200 GiB；受磁盘剩余空间与内存影响。",
+                "XChaCha volumes cap at 200 GiB, bounded by free disk space and memory.")</div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">@AppState.T("文件名", "File names")</span><span class="v">@AppState.T("不保存", "not stored")</span></div>
+            <div class="section-note" style="margin-top:4px;">@AppState.T("卷内不保存原文件名和扩展名；解密时由你决定输出名。",
+                "Volumes do not store the original name or extension; choose the output name when decrypting.")</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool decryptMode;
+    private bool busy;
+    private bool showPassword;
+    private bool secureNow = AppState.Secure;
+    private string algorithm = AppState.Algorithm;
+    private string plaintext = "";
+    private string ciphertext = "";
+    private string password = "";
+    private string? message;
+    private string messageKind = "";
+    private string? format;
+    private bool legacy;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+
+        var pending = TextHandoff.Take();
+        if (pending is null || pending.Kind != TextContentKind.Cipher)
+            return;
+
+        ApplyCipher(pending.Text, pending.Method, pending.Legacy);
+    }
+
+    private void OnPlaintextInput()
+    {
+        if (busy || decryptMode || string.IsNullOrWhiteSpace(plaintext))
+            return;
+
+        // Keep the old paste-a-ciphertext shortcut cheap: this runs on every
+        // keystroke, so it first checks the self-describing CryptPouch header.
+        // Encoding and classical-cipher guesses live on the Auto-detect tool.
+        var header = TextCipher.Detect(plaintext);
+        if (header.IsCipher)
+        {
+            // Reuse the format-only repair layer to strip any outer wrapper that
+            // rode along on the paste; the normalized pack is what decryption
+            // receives. Repair never decrypts or guesses missing bytes.
+            var repair = RepairCore.Repair(plaintext);
+            var value = repair.RepairReady && !string.IsNullOrEmpty(repair.Normalized)
+                ? repair.Normalized
+                : plaintext;
+            ApplyCipher(value, header.Format, header.Legacy);
+            return;
+        }
+
+        // Fallback: a paste that only differs by missing padding, an outer
+        // encoding wrapper or transport noise still reaches Decrypt through the
+        // format-only repair layer. It reports "needs review" itself if the pack
+        // cannot be made ready, so nothing half-decryptable is handed over.
+        var repaired = RepairCore.Repair(plaintext);
+        if (repaired.RepairReady && repaired.LooksCipher)
+            ApplyCipher(repaired.Normalized, repaired.Format, repaired.Legacy);
+    }
+
+    private void ApplyCipher(string value, string? formatValue, bool isLegacy)
+    {
+        ciphertext = value.Trim();
+        plaintext = "";
+        password = "";
+        showPassword = false;
+        decryptMode = true;
+        format = formatValue ?? "";
+        legacy = isLegacy;
+        messageKind = "ok";
+        message = isLegacy
+            ? AppState.T($"识别到旧格式 {format} 密文，已切到解密；输入密码后点「解密」。",
+                $"Detected legacy {format} ciphertext; switched to Decrypt. Enter the password, then press Decrypt.")
+            : AppState.T($"识别到 {format} 密文，已切到解密；输入密码后点「解密」。",
+                $"Detected {format} ciphertext; switched to Decrypt. Enter the password, then press Decrypt.");
+    }
+
+    private async Task SetMode(bool decrypt)
+    {
+        if (busy || decryptMode == decrypt)
+            return;
+
+        var oldPlaintext = plaintext;
+        var oldCiphertext = ciphertext;
+        decryptMode = decrypt;
+
+        // Do not carry plaintext, ciphertext or the typed password across the
+        // encrypt/decrypt boundary; switching back would otherwise reveal the
+        // old secret in the other pane.
+        plaintext = "";
+        ciphertext = "";
+        password = "";
+        showPassword = false;
+        message = null;
+        messageKind = "";
+        format = null;
+        legacy = false;
+
+        // The clipboard is another copy of the same secret. Clear it only if it
+        // still holds what this page put there.
+        await ClipboardService.ClearIfMatchesAsync(oldPlaintext, oldCiphertext);
+    }
+
+    private async Task RunAsync()
+    {
+        message = null;
+        format = null;
+        legacy = false;
+        messageKind = "";
+
+        try
+        {
+            busy = true;
+            await Task.Yield();
+
+            if (decryptMode)
+            {
+                if (string.IsNullOrWhiteSpace(ciphertext))
+                    throw new InvalidOperationException(AppState.T("先粘贴密文", "Paste a ciphertext first"));
+
+                var outcome = await Task.Run(() => CryptoService.DecryptText(ciphertext, password));
+                plaintext = outcome.Cipher;
+                format = outcome.Format;
+                legacy = outcome.Legacy;
+                if (outcome.Legacy && !string.IsNullOrEmpty(outcome.Hint))
+                {
+                    messageKind = "warn";
+                    message = outcome.Hint;
+                }
+                else
+                {
+                    messageKind = "ok";
+                    message = AppState.T("解密成功 (＾▽＾)", "Decrypted (＾▽＾)");
+                }
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(plaintext))
+                    throw new InvalidOperationException(AppState.T("先输入要加密的内容", "Enter some text first"));
+
+                var outcome = await Task.Run(() =>
+                    CryptoService.EncryptText(plaintext, password, algorithm, secureNow));
+                ciphertext = outcome.Cipher;
+                format = outcome.Format;
+                var copied = await ClipboardService.CopyAsync(ciphertext, true);
+                messageKind = "ok";
+                message = copied
+                    ? AppState.T($"已加密 · {AppState.AlgorithmLabel(algorithm)} · 密文已复制到剪贴板",
+                        $"Encrypted · {AppState.AlgorithmLabel(algorithm)} · ciphertext copied to the clipboard")
+                    : AppState.T($"已加密 · {AppState.AlgorithmLabel(algorithm)}",
+                        $"Encrypted · {AppState.AlgorithmLabel(algorithm)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        var payload = decryptMode ? plaintext : ciphertext;
+        if (string.IsNullOrEmpty(payload))
+            return;
+        var copied = await ClipboardService.CopyAsync(payload, true);
+        messageKind = copied ? "ok" : "err";
+        message = copied
+            ? AppState.T("已复制到剪贴板", "Copied to the clipboard")
+            : AppState.T("剪贴板不可用，请手动选择文本复制", "Clipboard unavailable - select the text and copy it manually");
+    }
+
+    private async Task ClearAsync()
+    {
+        var oldPlaintext = plaintext;
+        var oldCiphertext = ciphertext;
+        plaintext = "";
+        ciphertext = "";
+        password = "";
+        showPassword = false;
+        message = null;
+        format = null;
+        legacy = false;
+        await ClipboardService.ClearIfMatchesAsync(oldPlaintext, oldCiphertext);
+    }
+}

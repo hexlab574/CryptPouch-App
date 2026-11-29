@@ -1,0 +1,258 @@
+@page "/rsa"
+@inherits LocalizedPage
+@inject PlatformFileService Files
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("RSA 密钥", "RSA keys")</h1>
+        <div class="page-sub">@AppState.T("RSA-OAEP(SHA-256)，与命令行工具的私钥/公钥 PEM 互通。", "RSA-OAEP(SHA-256), PEM keys interchangeable with the CLI.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">OAEP-SHA256</span>
+        <span class="badge">PKCS#8</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · RSA 密钥" En="How it works · RSA keys" HintZh="位数、填充与消息长度" HintEn="sizes, padding, message length">
+    <ul class="hint-list">
+        <li>@AppState.T("密钥：2048 / 3072 / 4096 位，公钥用 SPKI、私钥用 PKCS#8 PEM；私钥口令可选，带口令时按 PBES2（PBKDF2-SHA256 + AES-256-CBC）保存。",
+            "Keys: 2048 / 3072 / 4096 bit, SPKI public and PKCS#8 private PEM. The passphrase is optional; protected keys use PBES2 (PBKDF2-SHA256 + AES-256-CBC)." )</li>
+        <li>@AppState.T("填充：RSA-OAEP(SHA-256)。单条明文上限为 2048 位 190 字节、3072 位 318 字节、4096 位 446 字节（UTF-8 字节数）。",
+            "Padding: RSA-OAEP(SHA-256). A single message caps at 190 bytes (2048-bit), 318 bytes (3072-bit) or 446 bytes (4096-bit), counted in UTF-8 bytes.")</li>
+        <li>@AppState.T("用途：只适合加密短消息或对称密钥；大文件请用文件加密，RSA 直接加密大块数据既慢又超出长度上限。",
+            "Purpose: short messages or symmetric keys only. Use file volumes for bulk data; RSA on large blocks is slow and exceeds the length limit.")</li>
+        <li>@AppState.T("互通：命令行用 scrypt 保护的私钥 PEM 本应用读不了，请先在命令行无口令导出再导入。",
+            "Interop: the CLI's scrypt-protected PEMs cannot be read here; export them without a passphrase in the CLI first.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="card-title">@AppState.T("生成密钥对", "Generate a key pair")</div>
+    <div class="grid-3">
+        <div>
+            <label class="field-label">@AppState.T("位数", "Key size")</label>
+            <select @bind="bits">
+                <option value="2048">2048</option>
+                <option value="3072">3072</option>
+                <option value="4096">4096</option>
+            </select>
+        </div>
+        <div>
+            <label class="field-label">@AppState.T("私钥口令（可选）", "Passphrase (optional)")</label>
+            <input type="password" @bind="passphrase" maxlength="128" autocomplete="off"
+                   placeholder="@AppState.T("留空则不加密私钥", "Empty means an unencrypted key")" />
+        </div>
+        <div style="display:flex;align-items:end;">
+            <button class="btn primary" style="width:100%;" @onclick="GenerateAsync" disabled="@generating">
+                @(generating ? AppState.T("生成中…", "Generating…") : AppState.T("生成", "Generate"))
+            </button>
+        </div>
+    </div>
+
+    @if (pair is not null)
+    {
+        <div class="pill-row" style="margin-top:14px;">
+            <span class="badge ok">@pair.Bits bit</span>
+            <span class="badge">@(pair.PassphraseProtected ? AppState.T("口令保护", "passphrase") : AppState.T("未加密", "unencrypted"))</span>
+        </div>
+
+        <div class="grid-2" style="margin-top:14px;">
+            <div>
+                <label class="field-label">@AppState.T("公钥 PEM", "Public key PEM")</label>
+                <textarea class="cipher" readonly value="@pair.PublicPem" style="min-height:150px;"></textarea>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("私钥 PEM", "Private key PEM")</label>
+                <textarea class="cipher" readonly value="@pair.PrivatePem" style="min-height:150px;"></textarea>
+            </div>
+        </div>
+
+        <div class="btn-row">
+            <button class="btn" @onclick="SavePublicAsync">@AppState.T("导出公钥", "Save public")</button>
+            <button class="btn" @onclick="SavePrivateAsync">@AppState.T("导出私钥", "Save private")</button>
+        </div>
+    }
+
+    <div class="section-note">
+        @AppState.T("私钥若带口令，使用 PBES2（PBKDF2-SHA256 + AES-256-CBC）保存；Python 命令行用 scrypt 保护的 PEM 需要先在命令行里无口令导出再导入。",
+                    "Passphrase-protected keys are written with PBES2 (PBKDF2-SHA256 + AES-256-CBC). The CLI's scrypt PEMs must be exported unencrypted before they can be imported here.")
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("用公钥加密", "Encrypt with the public key")</div>
+    <label class="field-label">@AppState.T("公钥 PEM", "Public key PEM")</label>
+    <textarea class="cipher" @bind="publicPem" style="min-height:110px;" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
+
+    <div style="margin-top:12px;">
+        <label class="field-label">@AppState.T("明文（短消息）", "Plaintext (short message)")</label>
+        <textarea @bind="plainIn" placeholder="@AppState.T("RSA 只适合短数据，大文件请用文件加密", "RSA suits short data only; use file volumes for bulk")"></textarea>
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="EncryptAsync">@AppState.T("加密", "Encrypt")</button>
+        <button class="btn" @onclick="CopyCipherAsync" disabled="@string.IsNullOrEmpty(rsaCipher)">@AppState.T("复制结果", "Copy result")</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(rsaCipher))
+    {
+        <textarea class="cipher" readonly value="@rsaCipher" style="margin-top:12px;"></textarea>
+    }
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("用私钥解密", "Decrypt with the private key")</div>
+    <label class="field-label">@AppState.T("私钥 PEM", "Private key PEM")</label>
+    <textarea class="cipher" @bind="privatePem" style="min-height:110px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+
+    <div class="grid-2" style="margin-top:12px;">
+        <div>
+            <label class="field-label">@AppState.T("私钥口令", "Passphrase")</label>
+            <input type="password" @bind="passphraseIn" maxlength="128" autocomplete="off" />
+        </div>
+        <div>
+            <label class="field-label">@AppState.T("密文（Base64）", "Ciphertext (Base64)")</label>
+            <input type="text" class="cipher" @bind="cipherIn" />
+        </div>
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="DecryptAsync">@AppState.T("解密", "Decrypt")</button>
+        <button class="btn ghost" @onclick="ClearAll">@AppState.T("清空密钥与中间结果", "Clear keys and results")</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(plainOut))
+    {
+        <textarea readonly value="@plainOut" style="margin-top:12px;"></textarea>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="msg @messageKind">@message</div>
+}
+
+@code {
+    private int bits = 3072;
+    private string passphrase = "";
+    private string passphraseIn = "";
+    private bool generating;
+    private RsaKeyPair? pair;
+    private string publicPem = "";
+    private string privatePem = "";
+    private string plainIn = "";
+    private string rsaCipher = "";
+    private string cipherIn = "";
+    private string plainOut = "";
+    private string? message;
+    private string messageKind = "";
+
+    private async Task GenerateAsync()
+    {
+        message = null;
+        try
+        {
+            generating = true;
+            await Task.Yield();
+            pair = await Task.Run(() => RsaService.Generate(bits, string.IsNullOrEmpty(passphrase) ? null : passphrase));
+            publicPem = pair.PublicPem;
+            privatePem = pair.PrivatePem;
+            messageKind = "ok";
+            message = AppState.T("密钥已生成，记得先导出私钥再离开页面。", "Key generated. Export the private key before leaving this page.");
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+        finally
+        {
+            generating = false;
+        }
+    }
+
+    private Task SavePublicAsync()
+        => pair is null ? Task.CompletedTask : SaveKeyAsync(pair.PublicPem, "public");
+
+    private Task SavePrivateAsync()
+        => pair is null ? Task.CompletedTask : SaveKeyAsync(pair.PrivatePem, "private");
+
+    private async Task SaveKeyAsync(string pem, string kind)
+    {
+        try
+        {
+            var name = kind == "public" ? "cryptpouch-public.pem" : "cryptpouch-private.pem";
+            var path = Files.NextOutputPath(name);
+            await File.WriteAllTextAsync(path, pem);
+            messageKind = "ok";
+            message = AppState.T($"已保存：{path}", $"Saved: {path}");
+            await Files.ShareAsync(path, name);
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private async Task EncryptAsync()
+    {
+        message = null;
+        try
+        {
+            rsaCipher = await Task.Run(() => RsaService.Encrypt(publicPem, plainIn));
+            messageKind = "ok";
+            message = AppState.T("加密完成", "Encrypted");
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private async Task DecryptAsync()
+    {
+        message = null;
+        try
+        {
+            plainOut = await Task.Run(() =>
+                RsaService.Decrypt(privatePem, string.IsNullOrEmpty(passphraseIn) ? null : passphraseIn, cipherIn));
+            messageKind = "ok";
+            message = AppState.T("解密完成", "Decrypted");
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private Task CopyCipherAsync() => CopyAsync(rsaCipher);
+
+    private void ClearAll()
+    {
+        passphrase = "";
+        passphraseIn = "";
+        pair = null;
+        publicPem = "";
+        privatePem = "";
+        plainIn = "";
+        rsaCipher = "";
+        cipherIn = "";
+        plainOut = "";
+        message = null;
+        messageKind = "";
+    }
+
+    private async Task CopyAsync(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return;
+        var copied = await ClipboardService.CopyAsync(value, true);
+        messageKind = copied ? "ok" : "err";
+        message = copied
+            ? AppState.T("已复制", "Copied")
+            : AppState.T("剪贴板不可用，请手动选择文本复制", "Clipboard unavailable - select the text and copy it manually");
+    }
+}

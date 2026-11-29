@@ -1,0 +1,60 @@
+{
+  "text": [
+    {
+      "name": "rt_gcm",
+      "alg": "gcm",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "C# AES-GCM 中文 \uD83D\uDD10 newline\nline2",
+      "cipher_b64": "JENQNCR87V1hFOryXFwwBAuX69DsvuvxRj3eHHjSj+9IpfVLeG/Z54TM4qDqyXAB9gb+Mm2koPqIzleG7o5x2i9sie0vA5O/DwNlNjcc9WXrnENtZg=="
+    },
+    {
+      "name": "rt_cbc",
+      "alg": "cbc",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "C# AES-CBC + HMAC 中文测试",
+      "cipher_b64": "JEFDMyTrocQelKNyhwEMkE+pqmlK5sn12S9m/6E/atmWdiOS9/hbmpxFceaRHnnTmeJrNCd8fHzTaneKKi8fBWSQxBZZwgu6+nGqGlPFqDQrvGx2wofJtRvElRHg2I3rYDPn4R4="
+    },
+    {
+      "name": "rt_chacha",
+      "alg": "chacha20",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "C# ChaCha20-Poly1305 payload",
+      "cipher_b64": "JENDMiSfjiFrjlQAdBKJuRF3aHzqpuAwV8/VqizLeH22VHh5m6BaF0YQbngqbdCCVcY1c5HLj/6H2nNzI6gAr4L6aer5Yx7LBnnU2PU="
+    },
+    {
+      "name": "rt_xchacha",
+      "alg": "xchacha20",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "C# XChaCha20-Poly1305 中文",
+      "cipher_b64": "JFhTMSQAAQAAAwQr/p66BPzuAJueD4mRVJoAPzPtZcuCjoHzhCO1SMCS7ffBHn4FNszRYuAcdwGy5w+ccmF4vzDZDnEfs5p1eLRTWgbE9dkCieyhYjiwmujTXXbZs5c="
+    },
+    {
+      "name": "rt_xchacha_high",
+      "alg": "xchacha20",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "C# high profile 高安全档",
+      "cipher_b64": "JFhTMSQABAAABATiaVVndJacmb/VD2LWjSETxkoQpCAZbA7CAd36ZPCaHiCZbS7lm8nxJlGwXOb5nepuzsWc6xMUHY8ATDAcgvEs0uSEOPq2zVsBHrHaG1dgjCD2WAk="
+    },
+    {
+      "name": "rt_gcm_tiny",
+      "alg": "gcm",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "x",
+      "cipher_b64": "JENQNCTHtQj9LSTrFDiJk0kqPi3eC4fVmV2zXz3EHVkgB2OcDgHNcD63duoE63kf7vE="
+    },
+    {
+      "name": "rt_xchacha_tiny",
+      "alg": "xchacha20",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "x",
+      "cipher_b64": "JFhTMSQAAQAAAwQrBjWyy2V8v4AXfPQeqkDg9rii5jwl+w1Sg7MdHLatADuwXzZ+U/VJDdk4N+2n9zBQsRfuHO9RaxY="
+    },
+    {
+      "name": "rt_chacha_tiny",
+      "alg": "chacha20",
+      "password": "CorrectHorseBatteryStaple9",
+      "plaintext": "x",
+      "cipher_b64": "JENDMiRGfXIHPhT4yFvmEoV2Ji0gGbpq0c0b5uaBqFB/Ezit4u6HDcsAK/2KtIHY3KE="
+    }
+  ]
+}

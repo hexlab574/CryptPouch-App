@@ -1,0 +1,23 @@
+@* Collapsed by default: the page stays short until the reader asks for the
+   details. Native <details> keeps the summary keyboard and screen-reader
+   accessible without any JS state. *@
+<details class="fold help">
+    <summary>
+        <span class="fold-title">@AppState.T(Zh, En)</span>
+        @if (!string.IsNullOrEmpty(HintZh) || !string.IsNullOrEmpty(HintEn))
+        {
+            <span class="fold-hint">@AppState.T(HintZh, HintEn)</span>
+        }
+    </summary>
+    <div class="fold-body">
+        @ChildContent
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public string Zh { get; set; } = "";
+    [Parameter, EditorRequired] public string En { get; set; } = "";
+    [Parameter] public string HintZh { get; set; } = "";
+    [Parameter] public string HintEn { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

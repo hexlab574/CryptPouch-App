@@ -1,0 +1,1 @@
+Offline AES-256 and XChaCha20 encryption for text and files. No network.

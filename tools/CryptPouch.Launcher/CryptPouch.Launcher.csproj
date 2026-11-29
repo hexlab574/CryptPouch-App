@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net9.0-windows</TargetFramework>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+        <AssemblyName>CryptPouch</AssemblyName>
+        <ApplicationIcon>app.ico</ApplicationIcon>
+        <Version>2.18.3.0</Version>
+        <FileVersion>2.18.3.0</FileVersion>
+        <AssemblyVersion>2.18.3.0</AssemblyVersion>
+        <InformationalVersion>2.18.3</InformationalVersion>
+        <ProductName>CryptPouch</ProductName>
+        <FileDescription>CryptPouch</FileDescription>
+        <Company>HexLab</Company>
+        <RootNamespace>CryptPouch.Launcher</RootNamespace>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <InvariantGlobalization>true</InvariantGlobalization>
+
+        <!-- One self-contained single-file exe: no .NET runtime on the target. -->
+        <PublishAot>false</PublishAot>
+        <PublishSingleFile>true</PublishSingleFile>
+        <SelfContained>true</SelfContained>
+        <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <DebugType>None</DebugType>
+        <DebugSymbols>false</DebugSymbols>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The complete portable build, zipped at the root (no top folder). -->
+        <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" />
+    </ItemGroup>
+
+</Project>

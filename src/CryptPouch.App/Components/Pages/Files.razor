@@ -1,0 +1,310 @@
+@page "/files"
+@inherits LocalizedPage
+@inject PlatformFileService FileSvc
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("文件加密", "File volumes")</h1>
+        <div class="page-sub">@AppState.T("流式处理大文件，格式与 CLI 的 .cp 卷完全一致。", "Streams large files; the .cp volume matches the CLI byte for byte.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">@AppState.T("1 MiB 分块", "1 MiB chunks")</span>
+        <span class="badge">@AppState.T("200 GiB 上限", "200 GiB cap")</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 文件加密" En="How it works · File volumes" HintZh="二进制、分块与上限" HintEn="binary, chunks, limits">
+    <ul class="hint-list">
+        <li>@AppState.T("字符与文件：任意二进制文件（图片、视频、压缩包、可执行文件）都可加密，不做文本转码，解密后逐字节一致。",
+            "Characters and files: any binary file (images, video, archives, executables) works; no text transcoding, and decryption is byte-identical.")</li>
+        <li>@AppState.T("格式：加密可选 $XS1$ 或 $CP4$，1 MiB 分块流式写入 .cp 卷；XChaCha20 卷上限 200 GiB，解密按卷头自动识别格式。",
+            "Formats: choose $XS1$ or $CP4$; the .cp volume is streamed in 1 MiB chunks. XChaCha20 volumes cap at 200 GiB, and decryption detects the header format.")</li>
+        <li>@AppState.T("密码：1–128 个字符，与命令行一致；忘记密码无法恢复，卷内没有任何后门或口令提示。",
+            "Password: 1-128 characters, identical to the CLI. A lost password cannot be recovered; volumes carry no backdoor or hint.")</li>
+        <li>@AppState.T("输出：可填完整文件路径或文件夹（按源文件名命名）；留空则写进应用数据目录，Android 还会复制一份到 下载/CryptPouch/。",
+            "Output: a full file path or a folder (the source name is reused); empty writes to app data, and Android also copies the result to Download/CryptPouch/.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="seg" style="--seg-n:2;--seg-i:@(decryptMode ? 1 : 0)">
+        <button class="@(decryptMode ? "" : "on")" @onclick="() => SetMode(false)">@AppState.T("加密", "Encrypt")</button>
+        <button class="@(decryptMode ? "on" : "")" @onclick="() => SetMode(true)">@AppState.T("解密", "Decrypt")</button>
+    </div>
+
+    <div style="margin-top:16px;">
+        <label class="field-label">@AppState.T("源文件", "Source file")</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button class="btn" @onclick="PickAsync">@AppState.T("选择文件", "Choose file")</button>
+            @if (picked is not null)
+            {
+                <span class="badge ok">@picked.Name</span>
+                <span class="badge">@PlatformFileService.HumanSize(picked.Size)</span>
+            }
+            else
+            {
+                <span class="badge">@AppState.T("未选择", "none yet")</span>
+            }
+        </div>
+        @if (picked is not null)
+        {
+            <div class="tip mono" style="word-break:break-all;">@picked.Path</div>
+        }
+    </div>
+
+    @if (!decryptMode)
+    {
+        <div class="grid-2" style="margin-top:16px;">
+            <div>
+                <label class="field-label">@AppState.T("算法", "Algorithm")</label>
+                <select @bind="algorithm">
+                    <option value="@TextCipher.AlgXChaCha">XChaCha20-Poly1305 ($XS1$)</option>
+                    <option value="@TextCipher.AlgGcm">AES-256-GCM ($CP4$)</option>
+                </select>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("强度", "Cost")</label>
+                <label class="switch" style="padding-top:10px;">
+                    <input type="checkbox" @bind="secureNow" />
+                    @AppState.T("高安全档 (256 MiB, 4 轮)", "High (256 MiB, 4 passes)")
+                </label>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div style="margin-top:16px;">
+            <div class="tip">@AppState.T("自动识别 $XS1$ / $CP4$ / $CP3$ 卷头，旧格式解密后会提示。", "Detects $XS1$ / $CP4$ / $CP3$ headers; legacy volumes decrypt with a hint.")</div>
+        </div>
+    }
+
+    <div style="margin-top:16px;">
+        <label class="field-label">@AppState.T("密码", "Password")</label>
+        <input type="password" @bind="password" maxlength="128" autocomplete="off" />
+    </div>
+
+    <div style="margin-top:16px;">
+        <label class="field-label">@AppState.T("输出路径", "Output path")</label>
+        <input type="text" class="cipher" @bind="outputPath" />
+        <div class="tip">@AppState.T("可以直接填文件夹，保存时按源文件名命名；留空则写入应用数据目录，可用分享按钮把结果发出去。", "A folder is fine - the file gets the source name; leave it empty to use the app data folder, then Share to send it out.")</div>
+        @if (OperatingSystem.IsAndroid())
+        {
+            <div class="tip">@AppState.T("结果默认落在应用沙盒；点「保存到手机」可以存进下载目录等你能直接浏览的位置。", "Results land in the app sandbox by default - tap \"Save to device\" to put them in Downloads or any folder you can browse.")</div>
+            <div class="tip">@AppState.T("成功后会另存一份到 下载/CryptPouch/，在文件管理器里可直接找到。", "On success a copy also goes to Download/CryptPouch/, which any file manager can open.")</div>
+        }
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="RunAsync" disabled="@(busy || picked is null)">
+            @(busy ? AppState.T("处理中…", "Working…") : (decryptMode ? AppState.T("解密文件", "Decrypt") : AppState.T("加密文件", "Encrypt")))
+        </button>
+        <button class="btn ghost" @onclick="() => outputPath = Suggest()" disabled="@(picked is null)">@AppState.T("重置路径", "Reset path")</button>
+        @if (lastOutput is not null)
+        {
+            <button class="btn" @onclick="() => FileSvc.ShareAsync(lastOutput, fileName)">@AppState.T("分享结果", "Share result")</button>
+            @if (OperatingSystem.IsAndroid())
+            {
+                <button class="btn" @onclick="SaveToDeviceAsync">@AppState.T("保存到手机", "Save to device")</button>
+            }
+        }
+    </div>
+
+    @if (busy || progress > 0)
+    {
+        <div class="bar"><span style="width:@($"{Math.Clamp(progress * 100, 0, 100):F0}%")"></span></div>
+        <div class="tip">@stage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+</div>
+
+@code {
+    private PickedFile? picked;
+    private bool decryptMode;
+    private bool busy;
+    private bool secureNow = AppState.Secure;
+    private string algorithm = AppState.Algorithm;
+    private string password = "";
+    private string outputPath = "";
+    private double progress;
+    private string stage = "";
+    private string? message;
+    private string messageKind = "";
+    private string? lastOutput;
+    private string fileName = "";
+
+    private void SetMode(bool decrypt)
+    {
+        if (busy || decryptMode == decrypt)
+            return;
+
+        // Encrypt and decrypt must not share a selected file, password,
+        // output path or result: switching modes is also a privacy boundary.
+        decryptMode = decrypt;
+        picked = null;
+        fileName = "";
+        password = "";
+        outputPath = "";
+        lastOutput = null;
+        progress = 0;
+        stage = "";
+        message = null;
+        messageKind = "";
+    }
+
+    private async Task PickAsync()
+    {
+        try
+        {
+            picked = await FileSvc.PickAsync(AppState.T("选择要处理的文件", "Choose a file"));
+            if (picked is null)
+                return;
+
+            fileName = picked.Name;
+            var detection = FileCipher.Detect(picked.Path);
+
+            // A selected .cp volume is a strong signal that the user wants to
+            // decrypt. Switch the pane without going through SetMode, which
+            // would drop the file that was just picked.
+            if (detection.IsVolume && !decryptMode)
+            {
+                decryptMode = true;
+                password = "";
+                lastOutput = null;
+                progress = 0;
+                stage = "";
+                messageKind = detection.Legacy ? "warn" : "ok";
+                message = detection.Legacy
+                    ? AppState.T($"识别到旧格式 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
+                        $"Detected legacy {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.")
+                    : AppState.T($"识别到 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
+                        $"Detected {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.");
+            }
+            else if (decryptMode && !detection.IsVolume)
+            {
+                messageKind = "warn";
+                message = AppState.T("所选文件没有 CryptPouch 卷头，可能不是 .cp 卷。",
+                    "This file has no CryptPouch volume header; it may not be a .cp volume.");
+            }
+            else
+            {
+                message = null;
+            }
+
+            outputPath = Suggest();
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private string SuggestedName()
+    {
+        if (picked is null)
+            return "volume.cp";
+        var name = Path.GetFileName(picked.Path);
+        if (decryptMode)
+        {
+            if (name.EndsWith(".cp", StringComparison.OrdinalIgnoreCase))
+                name = name[..^3];
+            else
+                name += ".dec";
+        }
+        else
+        {
+            name += ".cp";
+        }
+        return name;
+    }
+
+    private string Suggest()
+    {
+        if (picked is null)
+            return "";
+        return FileSvc.NextOutputPath(SuggestedName());
+    }
+
+    private async Task SaveToDeviceAsync()
+    {
+        if (lastOutput is null)
+            return;
+        try
+        {
+            var saved = await FileSvc.SaveToDeviceAsync(lastOutput, Path.GetFileName(lastOutput));
+            if (saved is null)
+                return; // user cancelled the save dialog
+            messageKind = "ok";
+            message = AppState.T("已保存到你选择的位置。", "Saved to the location you picked.");
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        if (picked is null)
+            return;
+
+        message = null;
+        messageKind = "";
+        progress = 0;
+        stage = "";
+        lastOutput = null;
+
+        try
+        {
+            busy = true;
+            outputPath = FileSvc.ResolveOutputPath(outputPath, SuggestedName());
+            if (Directory.Exists(outputPath))
+                throw new InvalidOperationException(AppState.T(
+                    "输出路径是一个文件夹，请填到文件名一层。",
+                    "That output path is a folder - add a file name."));
+
+            var reporter = new UiProgress(p =>
+            {
+                progress = p.Fraction;
+                stage = p.Stage;
+            });
+
+            var outcome = decryptMode
+                ? await CryptoService.DecryptFileAsync(picked.Path, outputPath, password, true, reporter)
+                : await CryptoService.EncryptFileAsync(picked.Path, outputPath, password, algorithm, secureNow, reporter);
+
+            lastOutput = outcome.OutputPath;
+            progress = 1;
+
+            // Android: put the finished volume where the phone's file manager can see it,
+            // otherwise it stays inside the app sandbox and looks "lost".
+            string? published = null;
+            if (OperatingSystem.IsAndroid())
+                published = await FileSvc.PublishResultAsync(outcome.OutputPath, Path.GetFileName(outcome.OutputPath));
+
+            messageKind = outcome.Legacy ? "warn" : "ok";
+            var done = AppState.T($"完成 · {PlatformFileService.HumanSize(outcome.PlainBytes)} · {outcome.Format}",
+                $"Done · {PlatformFileService.HumanSize(outcome.PlainBytes)} · {outcome.Format}");
+            if (published is not null)
+                done += AppState.T($" · 已放到 {published}", $" · saved to {published}");
+            else if (OperatingSystem.IsAndroid())
+                done += AppState.T(" · 结果在应用沙盒，点「保存到手机」导出", " · kept in the app sandbox; use \"Save to device\"");
+
+            message = outcome.Legacy && !string.IsNullOrEmpty(outcome.Hint) ? outcome.Hint : done;
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

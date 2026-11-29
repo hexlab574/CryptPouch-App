@@ -1,0 +1,212 @@
+@page "/repair"
+@inherits LocalizedPage
+@using RepairCore = CryptPouch.Core.CipherRepair
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("密文修复体检", "Ciphertext repair")</h1>
+        <div class="page-sub">@AppState.T("清理复制、粘贴和传输造成的格式包装，检查密文头部、Base64 与最小包长；不会解密，也不会恢复缺失字节。",
+            "Clean transport wrappers from a paste and check the ciphertext header, Base64 form and minimum pack size. It never decrypts and never reconstructs missing bytes.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">@AppState.T("本地处理", "local only")</span>
+        <span class="badge">@AppState.T("不解密", "no decryption")</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 密文修复体检" En="How it works · Ciphertext repair" HintZh="format cleanup and limits" HintEn="format cleanup and limits">
+    <ul class="hint-list">
+        <li>@AppState.T("可规范化：Markdown 代码块、外层引号/反引号或括号、data-URI 前缀、PEM 式 BEGIN/END 装甲行、前后标签、换行与空白、零宽与双向格式字符、全角字符、URL-safe Base64 字符、缺失的 Base64 填充，以及最多两层外层编码包装。",
+            "Normalizable: Markdown fences, surrounding quotes, backticks or brackets, data-URI prefixes, PEM-style BEGIN/END armor lines, leading labels, line breaks, whitespace, zero-width and bidirectional format characters, fullwidth characters, URL-safe Base64 symbols, missing padding marks, and up to two outer encoding wrappers.")</li>
+        <li>@AppState.T("体检项：是否能按标准 Base64 解码、是否命中 CryptPouch 自描述头部、解码包是否达到该格式的最小字节长度。",
+            "Checks: whether the text decodes as standard Base64, whether it matches a self-describing CryptPouch header, and whether the decoded pack reaches that format's minimum byte count.")</li>
+        <li>@AppState.T("不能修复：缺字节、截断、字符被替换、认证标签或 Nonce 损坏属于 AEAD 完整性保护范围；本工具不会猜测明文，也不会输出半截可解密结果。",
+            "Not repairable: missing or truncated bytes, substituted characters, and a damaged authentication tag or nonce are protected by AEAD integrity. This tool never guesses plaintext or produces a half-decryptable result.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="card-title">@AppState.T("待检查密文", "Ciphertext to inspect")</div>
+    <textarea class="cipher" @bind="input" @bind:event="oninput" @bind:after="OnInputChanged"
+              placeholder="@AppState.T("粘贴一段 CryptPouch 密文…", "Paste a CryptPouch ciphertext…")"></textarea>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="RunRepair" disabled="@string.IsNullOrWhiteSpace(input)">
+            @AppState.T("规范化并体检", "Normalize and inspect")
+        </button>
+        <button class="btn" @onclick="CopyNormalizedAsync" disabled="@result is null || string.IsNullOrEmpty(result.Normalized)">
+            @AppState.T("复制规范化结果", "Copy normalized")
+        </button>
+        <button class="btn ghost" @onclick="Clear" disabled="@string.IsNullOrEmpty(input) && result is null">
+            @AppState.T("清空", "Clear")
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+</div>
+
+@if (result is not null)
+{
+    <div class="card">
+        <div class="card-title">@AppState.T("体检结果", "Inspection result")</div>
+
+        <div class="grid-2">
+            <div>
+                <label class="field-label">@AppState.T("状态", "Status")</label>
+                <div class="pill-row">
+                    <span class="badge @StatusBadge">@StatusLabel</span>
+                    @if (result.LooksCipher && !string.IsNullOrEmpty(result.Format))
+                    {
+                        <span class="badge ok">@result.Format</span>
+                    }
+                    @if (result.WrapperLayers.Count > 1)
+                    {
+                        <span class="badge info">@AppState.T($"外层包装：{string.Join(" → ", result.WrapperLayers)}", $"Outer wrappers: {string.Join(" → ", result.WrapperLayers)}")</span>
+                    }
+                    else if (!string.IsNullOrEmpty(result.Wrapper))
+                    {
+                        <span class="badge info">@WrapperLabel(result.Wrapper)</span>
+                    }
+                </div>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("长度与包体", "Length and pack")</label>
+                <div class="tip">
+                    @AppState.T($"输入 {result.OriginalLength} 字符 · 规范化后 {result.NormalizedLength} 字符",
+                        $"Input {result.OriginalLength} chars · Normalized {result.NormalizedLength} chars")
+                    @if (result.PackBytes is not null && result.MinBytes is not null)
+                    {
+                        <text> · @AppState.T($"解码 {result.PackBytes}/{result.MinBytes} 字节", $"Decoded {result.PackBytes}/{result.MinBytes} bytes")</text>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (result.Issues.Count > 0)
+        {
+            <div style="margin-top:16px;">
+                <label class="field-label">@AppState.T("检查项", "Checks")</label>
+                @foreach (var issue in result.Issues)
+                {
+                    <div class="detect-item">
+                        <div class="detect-head">
+                            <span class="badge @IssueBadge(issue.Severity)">@IssueLabel(issue.Severity)</span>
+                        </div>
+                        <div class="tip">@issue.Message</div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(result.Normalized))
+        {
+            <div style="margin-top:16px;">
+                <label class="field-label">@AppState.T("规范化文本", "Normalized text")</label>
+                <textarea class="cipher" readonly value="@result.Normalized" style="min-height:110px;"></textarea>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private string input = "";
+    private CipherRepairResult? result;
+    private string? message;
+    private string messageKind = "";
+
+    private void OnInputChanged()
+    {
+        if (result is null)
+            return;
+
+        result = null;
+        message = null;
+        messageKind = "";
+    }
+
+    private void RunRepair()
+    {
+        result = RepairCore.Repair(input.Trim());
+
+        if (result.Issues.Any(issue => issue.Severity == RepairIssue.Error))
+        {
+            messageKind = "err";
+            message = AppState.T(
+                "发现结构错误。格式规范化不能修复缺字节、截断或被篡改的 AEAD 密文。",
+                "A structural problem was found. Format cleanup cannot repair missing, truncated or tampered AEAD ciphertext.");
+        }
+        else if (result.LooksCipher)
+        {
+            messageKind = "ok";
+            message = AppState.T(
+                $"识别到 {result.Format} 密文；复制规范化文本后，可到文本加密页输入密码解密。这里只验证格式，字节完整性由解密时的认证标签判断。",
+                $"Recognized {result.Format} ciphertext. Copy the normalized text and open Text encryption with your password. This check only validates the format; the authentication tag at decryption decides whether the bytes are intact.");
+        }
+        else
+        {
+            messageKind = "warn";
+            message = AppState.T(
+                "未识别为 CryptPouch 密文；请人工核对来源和复制范围。",
+                "No CryptPouch ciphertext was recognized. Check the source and copied range manually.");
+        }
+    }
+
+    private async Task CopyNormalizedAsync()
+    {
+        if (result is null || string.IsNullOrEmpty(result.Normalized))
+            return;
+
+        var copied = await ClipboardService.CopyAsync(result.Normalized, true);
+        messageKind = copied ? "ok" : "err";
+        message = copied
+            ? AppState.T("已复制规范化密文到剪贴板", "Normalized ciphertext copied to the clipboard")
+            : AppState.T("剪贴板不可用，请手动选择文本复制", "Clipboard unavailable - select the text and copy it manually");
+    }
+
+    private void Clear()
+    {
+        input = "";
+        result = null;
+        message = null;
+        messageKind = "";
+    }
+
+    private string StatusBadge => result is null
+        ? ""
+        : result.RepairReady ? "ok" : result.Issues.Any(issue => issue.Severity == RepairIssue.Error) ? "err" : "warn";
+
+    private string StatusLabel => result is null
+        ? ""
+        : result.RepairReady
+            ? AppState.T("格式可用", "Format OK")
+            : result.Issues.Any(issue => issue.Severity == RepairIssue.Error)
+                ? AppState.T("结构损坏", "Damaged")
+                : AppState.T("待人工确认", "Needs review");
+
+    private string IssueBadge(string severity) => severity switch
+    {
+        RepairIssue.Error => "err",
+        RepairIssue.Warn => "warn",
+        _ => "info",
+    };
+
+    private string IssueLabel(string severity) => severity switch
+    {
+        RepairIssue.Error => AppState.T("错误", "Error"),
+        RepairIssue.Warn => AppState.T("警告", "Warning"),
+        _ => AppState.T("提示", "Note"),
+    };
+
+    private string WrapperLabel(string scheme) => scheme switch
+    {
+        "base64" => AppState.T("外层 Base64", "outer Base64"),
+        "base64url" => AppState.T("外层 Base64URL", "outer Base64URL"),
+        "url" => AppState.T("外层 URL 编码", "outer URL encoding"),
+        "html" => AppState.T("外层 HTML 实体", "outer HTML entities"),
+        "unicode" => AppState.T("外层 Unicode 转义", "outer Unicode escapes"),
+        _ => AppState.T($"外层 {scheme}", $"outer {scheme}"),
+    };
+}

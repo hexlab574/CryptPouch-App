@@ -1,0 +1,684 @@
+@page "/settings"
+@inherits LocalizedPage
+@inject PlatformFileService Files
+@inject IJSRuntime JS
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("设置", "Settings")</h1>
+        <div class="page-sub">@AppState.T("外观、默认强度与互操作说明。", "Appearance, default cost and interoperability notes.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge info">v2.18.3</span>
+        <span class="badge">.NET 9 · MAUI</span>
+    </div>
+</div>
+
+<HelpPanel Zh="功能说明 · 设置" En="How it works · Settings" HintZh="本机保存，不上传" HintEn="stored locally, never uploaded">
+    <ul class="hint-list">
+        <li>@AppState.T("偏好：语言、算法、强度、隐私开关、外观与壁纸都写在本机的 ui-state.json，不联网、不上传，换机器不会跟过去。",
+            "Preferences: language, algorithm, cost, privacy switches, appearance and wallpaper all live in the local ui-state.json. Nothing is uploaded and nothing follows you to another machine.")</li>
+        <li>@AppState.T("壁纸：自定义图片在本地缩放成 JPEG 后保存，最长边 1600 像素、体积上限约 500 KB；不会读取图片以外的文件。",
+            "Wallpaper: a custom image is downscaled locally to JPEG, at most 1600 px on the long edge and about 500 KB; no file other than the chosen image is read.")</li>
+        <li>@AppState.T("开发者选项：平台自检、诊断导出与严格解密需要授权码；未授权时保持红色锁定，严格解密默认关闭。",
+            "Developer options: self-test, diagnostics and strict decryption need the authorization code; until then they stay red and locked, and strict decryption starts off.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="card-title">@AppState.T("界面语言", "Language")</div>
+    <div class="seg" style="--seg-n:2;--seg-i:@LangIdx">
+        <button class="@(AppState.Lang == "zh" ? "on" : "")" @onclick="SetZh">中文</button>
+        <button class="@(AppState.Lang == "en" ? "on" : "")" @onclick="SetEn">English</button>
+    </div>
+    <div class="tip">@AppState.T("切换后所有页面立即跟随，不需要重启。", "Every page follows immediately; no restart needed.")</div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("外观与风格", "Appearance and style")</div>
+    <div class="tip">@AppState.T("每组默认收起，点标题展开；改动即时生效，只重绘样式，不碰密钥与密文。",
+        "Each group starts collapsed - tap the title to open it. Changes apply instantly and only repaint styles; keys and ciphertext are untouched.")</div>
+
+    <details class="fold">
+        <summary>
+            <span class="fold-title">@AppState.T("颜色模式", "Colour mode")</span>
+            <span class="fold-hint">@ThemeLabel</span>
+        </summary>
+        <div class="fold-body">
+            <div class="seg" style="--seg-n:3;--seg-i:@ThemeIdx">
+                <button class="@(Appearance.Theme == Appearance.Light ? "on" : "")" @onclick="() => SetTheme(Appearance.Light)">@AppState.T("浅色", "Light")</button>
+                <button class="@(Appearance.Theme == Appearance.Dark ? "on" : "")" @onclick="() => SetTheme(Appearance.Dark)">@AppState.T("深色", "Dark")</button>
+                <button class="@(Appearance.Theme == Appearance.System ? "on" : "")" @onclick="() => SetTheme(Appearance.System)">@AppState.T("跟随系统", "System")</button>
+            </div>
+            <div class="tip">@AppState.T("出厂默认浅色；跟随系统会监听操作系统的深浅切换，不重启即时换肤。",
+                "Light is the factory default. System listens to the OS scheme and repaints without a restart.")</div>
+        </div>
+    </details>
+
+    <details class="fold">
+        <summary>
+            <span class="fold-title">@AppState.T("界面颜色", "Interface colour")</span>
+            <span class="fold-hint">@AccentLabel</span>
+        </summary>
+        <div class="fold-body">
+            <div class="accent-row">
+                @foreach (var accent in AccentPresets)
+                {
+                    <button class="accent-opt @(Appearance.Accent == accent.Id ? "on" : "")"
+                            style="--chip:@accent.Hex"
+                            @onclick="() => SetAccent(accent.Id)">
+                        <span class="accent-chip"></span>
+                        <span>@AppState.T(accent.Zh, accent.En)</span>
+                    </button>
+                }
+            </div>
+            <div class="color-row">
+                <input type="color" @bind="accentHex" @bind:after="ApplyCustomAccent"
+                       aria-label="@AppState.T("自定义强调色", "Custom accent colour")" />
+                <span class="tip" style="margin:0;">@AppState.T("自定义强调色；浅色下会自动压深、深色下自动提亮，保证文字达到 4.5:1 对比度。",
+                    "Custom accent: darkened on light and lightened on dark automatically so text keeps a 4.5:1 contrast ratio.")</span>
+            </div>
+        </div>
+    </details>
+
+    <details class="fold">
+        <summary>
+            <span class="fold-title">@AppState.T("壁纸与渐变", "Wallpaper and gradients")</span>
+            <span class="fold-hint">@WallLabel</span>
+        </summary>
+        <div class="fold-body">
+            <div class="wall-grid">
+                @foreach (var wall in WallPresets)
+                {
+                    <button class="wall-opt w-wall-@wall.Id @(Appearance.Wallpaper == wall.Id ? "on" : "")"
+                            style="@WallThumbStyle(wall.Id)"
+                            @onclick="() => SetWall(wall.Id)">
+                        <span>@AppState.T(wall.Zh, wall.En)</span>
+                    </button>
+                }
+            </div>
+            <div class="btn-row">
+                <button class="btn" @onclick="PickWallpaperAsync">@AppState.T("选择自定义图片", "Choose a custom image")</button>
+                @if (Appearance.WallpaperImage.Length > 0)
+                {
+                    <button class="btn ghost" @onclick="ClearWallpaper">@AppState.T("清除自定义壁纸", "Clear custom wallpaper")</button>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(wallNote))
+            {
+                <div class="msg @wallNoteKind">@wallNote</div>
+            }
+            <div class="tip">@AppState.T("图片只在本机缩放保存（最长边 1600 px、约 500 KB 以内），不会上传；深色与浅色都会加一层遮罩保证可读性。",
+                "Images are downscaled and stored locally only (long edge 1600 px, about 500 KB); nothing is uploaded. A veil is added in both themes to keep text readable.")</div>
+
+            <div class="field-label" style="margin-top:16px;">@AppState.T("渐变色强度", "Gradient strength")</div>
+            <div class="seg" style="--seg-n:3;--seg-i:@GradientIdx">
+                <button class="@(Appearance.Gradient == Appearance.GradientOff ? "on" : "")" @onclick="() => SetGradient(Appearance.GradientOff)">@AppState.T("纯色", "Flat")</button>
+                <button class="@(Appearance.Gradient == Appearance.GradientSoft ? "on" : "")" @onclick="() => SetGradient(Appearance.GradientSoft)">@AppState.T("柔和", "Soft")</button>
+                <button class="@(Appearance.Gradient == Appearance.GradientVivid ? "on" : "")" @onclick="() => SetGradient(Appearance.GradientVivid)">@AppState.T("鲜明", "Vivid")</button>
+            </div>
+            <div class="tip">@AppState.T("纯色用单一强调色；柔和是两色过渡；鲜明加入第三段与更强背景光晕。",
+                "Flat uses one accent; soft blends two; vivid adds a third stop and a stronger background glow.")</div>
+        </div>
+    </details>
+
+    <details class="fold">
+        <summary>
+            <span class="fold-title">@AppState.T("元素样式", "Element styles")</span>
+            <span class="fold-hint">@AppState.T("按钮 · 卡片 · 徽标", "buttons · cards · badges")</span>
+        </summary>
+        <div class="fold-body">
+            <div class="field-label">@AppState.T("按钮样式", "Buttons")</div>
+            <div class="seg" style="--seg-n:3;--seg-i:@ButtonIdx">
+                <button class="@(Appearance.Buttons == Appearance.Solid ? "on" : "")" @onclick="() => SetButtons(Appearance.Solid)">@AppState.T("实心", "Solid")</button>
+                <button class="@(Appearance.Buttons == Appearance.OutlineButtons ? "on" : "")" @onclick="() => SetButtons(Appearance.OutlineButtons)">@AppState.T("描边", "Outline")</button>
+                <button class="@(Appearance.Buttons == Appearance.Soft ? "on" : "")" @onclick="() => SetButtons(Appearance.Soft)">@AppState.T("柔和", "Soft")</button>
+            </div>
+
+            <div class="field-label" style="margin-top:16px;">@AppState.T("卡片样式", "Cards")</div>
+            <div class="seg" style="--seg-n:3;--seg-i:@CardIdx">
+                <button class="@(Appearance.Cards == Appearance.Line ? "on" : "")" @onclick="() => SetCards(Appearance.Line)">@AppState.T("描边", "Line")</button>
+                <button class="@(Appearance.Cards == Appearance.Raised ? "on" : "")" @onclick="() => SetCards(Appearance.Raised)">@AppState.T("浮起", "Raised")</button>
+                <button class="@(Appearance.Cards == Appearance.Glass ? "on" : "")" @onclick="() => SetCards(Appearance.Glass)">@AppState.T("玻璃", "Glass")</button>
+            </div>
+
+            <div class="field-label" style="margin-top:16px;">@AppState.T("徽标样式", "Badges")</div>
+            <div class="seg" style="--seg-n:3;--seg-i:@BadgeIdx">
+                <button class="@(Appearance.Badges == Appearance.Fill ? "on" : "")" @onclick="() => SetBadges(Appearance.Fill)">@AppState.T("填充", "Fill")</button>
+                <button class="@(Appearance.Badges == Appearance.OutlineBadges ? "on" : "")" @onclick="() => SetBadges(Appearance.OutlineBadges)">@AppState.T("描边", "Outline")</button>
+                <button class="@(Appearance.Badges == Appearance.Dot ? "on" : "")" @onclick="() => SetBadges(Appearance.Dot)">@AppState.T("圆点", "Dot")</button>
+            </div>
+        </div>
+    </details>
+
+    <div class="swatch-row" style="margin-top:16px;">
+        <div class="swatch s-bg">@AppState.T("背景", "bg")</div>
+        <div class="swatch s-panel">@AppState.T("面板", "panel")</div>
+        <div class="swatch s-accent">@AppState.T("强调色", "accent")</div>
+    </div>
+    <div class="look-preview">
+        <span class="badge ok">@AppState.T("已启用", "ON")</span>
+        <span class="badge err">@AppState.T("未授权", "LOCKED")</span>
+        <span class="badge beta">β @AppState.T("测试版", "beta")</span>
+        <span class="btn primary" style="padding:7px 14px;font-size:12.5px;" aria-hidden="true">@AppState.T("主按钮", "Primary")</span>
+        <span class="btn" style="padding:7px 14px;font-size:12.5px;" aria-hidden="true">@AppState.T("次按钮", "Secondary")</span>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("默认参数", "Defaults")</div>
+    <div class="grid-2">
+        <div>
+            <label class="field-label">@AppState.T("新加密使用的算法", "Algorithm for new volumes")</label>
+            <select @bind="algorithm" @bind:after="ApplyAlgorithm">
+                @foreach (var alg in TextCipher.Algorithms)
+                {
+                    <option value="@alg">@AppState.AlgorithmLabel(alg)</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="field-label">@AppState.T("默认强度", "Default cost")</label>
+            <label class="switch" style="padding-top:10px;">
+                <input type="checkbox" @bind="secure" @bind:after="ApplySecure" />
+                @AppState.T("默认使用高安全档（256 MiB, 4 轮）", "Default to the high profile (256 MiB, 4 passes)")
+            </label>
+        </div>
+    </div>
+    <div class="tip">@AppState.T("标准档为 64 MiB / 3 轮，手机上速度更快；高安全档在 8GB 机器上可能需要几秒。",
+        "Standard is 64 MiB / 3 passes and is faster on phones; the high profile can take seconds on an 8 GB machine.")</div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("隐私", "Privacy")</div>
+    <label class="switch">
+        <input type="checkbox" @bind="clipAutoClear" @bind:after="ApplyClip" />
+        @AppState.T("复制后 30 秒自动清空剪贴板", "Clear the clipboard 30 seconds after copying")
+    </label>
+    <label class="switch" style="padding-top:10px;">
+        <input type="checkbox" @bind="screenGuard" @bind:after="ApplyGuard" />
+        @AppState.T("禁止截屏与录屏（Android，默认开启）", "Block screenshots and recording (Android, on by default)")
+    </label>
+    <div class="tip">@AppState.T(
+        "清空剪贴板只针对本应用刚写入的内容，如果你已经复制了别的东西，不会被误删。禁止截屏会在系统层面挡住截图、录屏和最近任务缩略图；关闭后这些能力恢复。",
+        "Clipboard clearing only applies to what this app just wrote - anything you copied later is left alone. The screen guard blocks screenshots, recording and the recents thumbnail at the OS level; turning it off restores them.")</div>
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("存储位置", "Storage")</div>
+    <div class="kv"><span class="k">@AppState.T("输入沙盒", "Inbox")</span><span class="v">@Files.SandboxDirectory</span></div>
+    <div class="kv"><span class="k">@AppState.T("输出目录", "Output")</span><span class="v">@Files.OutputDirectory</span></div>
+    <div class="kv"><span class="k">@AppState.T("缓存", "Cache")</span><span class="v">@Files.CacheDirectory</span></div>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <div class="card-title">@AppState.T("开发者选项", "Developer options")</div>
+        @if (Features.Unlocked)
+        {
+            <span class="badge ok">@AppState.T("已授权", "UNLOCKED")</span>
+        }
+        else
+        {
+            <span class="badge locked">@AppState.T("未授权", "LOCKED")</span>
+        }
+    </div>
+
+    @if (!Features.Unlocked)
+    {
+        <div class="grid-2" style="margin-top:8px;">
+            <div>
+                <label class="field-label">@AppState.T("内部测试授权码", "Internal test code")</label>
+                <input type="password" @bind="devCode" placeholder="CPDEV-XXXX-XXXXXX" maxlength="64" />
+            </div>
+            <div style="align-self:end;">
+                <button class="btn primary" @onclick="Unlock">@AppState.T("激活", "Activate")</button>
+            </div>
+        </div>
+        <div class="tip">@AppState.T(
+            "下面三项涉及安全面（诊断信息可能包含路径、旧格式解密会扩大攻击面），未激活前标签为红色且不可开启。授权码只在内部测试渠道发放。",
+            "The three items below touch the security surface: diagnostics can contain paths, and legacy decryption widens the attack surface. Until the code is entered they stay red and cannot be switched on.")</div>
+    }
+    else
+    {
+        <div class="btn-row" style="margin-top:4px;">
+            <button class="btn ghost" @onclick="RevokeDev">@AppState.T("注销授权", "Revoke authorization")</button>
+        </div>
+    }
+
+    @foreach (var feature in Gated)
+    {
+        var tag = Features.Tag(feature);
+        <div class="feature-row">
+            <div class="feature-main">
+                <div class="feature-name">
+                    <span>@AppState.T(feature.ZhName, feature.EnName)</span>
+                    @if (!string.IsNullOrEmpty(tag.Text))
+                    {
+                        <span class="badge @tag.Kind tiny">@tag.Text</span>
+                    }
+                </div>
+                <div class="tip" style="margin-top:4px;">@AppState.T(feature.ZhNote, feature.EnNote)</div>
+            </div>
+            <label class="switch">
+                <input type="checkbox" checked="@(Features.Unlocked && Features.IsOn(feature.Id))"
+                       disabled="@(!Features.Unlocked)" @onchange="() => ToggleFeature(feature.Id)" />
+            </label>
+        </div>
+    }
+
+    @if (Features.Unlocked && Features.Enabled("selftest"))
+    {
+        <div class="btn-row">
+            <button class="btn" @onclick="RunSelfTest" disabled="@devBusy">
+                @(devBusy ? AppState.T("自检中…", "Testing…") : AppState.T("运行平台兼容自检", "Run platform self-test"))
+            </button>
+            @if (Features.Enabled("diag"))
+            {
+                <button class="btn" @onclick="ExportDiagAsync" disabled="@devBusy">@AppState.T("导出诊断日志", "Export diagnostic log")</button>
+            }
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(devLog))
+    {
+        <textarea class="cipher" style="min-height:150px;margin-top:12px;" readonly value="@devLog"></textarea>
+    }
+    @if (!string.IsNullOrEmpty(devMessage))
+    {
+        <div class="msg @devMessageKind">@devMessage</div>
+    }
+</div>
+
+<div class="card">
+    <div class="card-title">@AppState.T("关于", "About")</div>
+    <div class="hero-copy">
+        <p>@AppState.T(
+            "CryptPouch 桌面与移动端共用同一套 C# 加密核心：Argon2id 派生、AES-256-GCM / XChaCha20-Poly1305 / AES-CBC-HMAC / ChaCha20-Poly1305 四种 AEAD，以及命令行工具历史上的全部旧格式。",
+            "CryptPouch desktop and mobile share one C# crypto core: Argon2id derivation and four AEAD families (AES-256-GCM, XChaCha20-Poly1305, AES-CBC-HMAC, ChaCha20-Poly1305), plus every legacy format the CLI ever wrote.")</p>
+        <p>@AppState.T(
+            "密文与 Python 命令行双向互通：命令行产出的 21 条向量全部通过，本应用写出的文本与文件卷也能被命令行直接解密。",
+            "Ciphertexts interoperate both ways: all 21 CLI vectors decrypt here, and text or file volumes written here decrypt in the CLI.")</p>
+        <p>@AppState.T(
+            "已知限制：命令行用 scrypt 保护私钥 PEM，本应用无法直接读取，请先在命令行无口令导出；密码与明文只在内存中停留，不写入日志。",
+            "Known limit: the CLI protects private keys with scrypt PEMs, which this app cannot read - export without a passphrase in the CLI first. Passwords and plaintext live in memory only and are never logged.")</p>
+    </div>
+
+    <div class="grid-3" style="margin-top:6px;">
+        <div>
+            <div class="kv"><span class="k">$XS1$</span><span class="v">24-byte nonce</span></div>
+            <div class="kv"><span class="k">$CP4$</span><span class="v">AES-GCM + AAD</span></div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$AC3$</span><span class="v">CBC + HKDF</span></div>
+            <div class="kv"><span class="k">$CC2$</span><span class="v">ChaCha20 + AAD</span></div>
+        </div>
+        <div>
+            <div class="kv"><span class="k">$AG2$</span><span class="v">PBKDF2 600k</span></div>
+            <div class="kv"><span class="k">@AppState.T("无前缀", "bare")</span><span class="v">@AppState.T("9 组探测", "9 probes")</span></div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string algorithm = AppState.Algorithm;
+    private bool secure = AppState.Secure;
+    private bool clipAutoClear = AppState.ClipAutoClear;
+    private bool screenGuard = AppState.ScreenGuardEnabled;
+
+    private string devCode = "";
+    private string devLog = "";
+    private string? devMessage;
+    private string devMessageKind = "";
+    private bool devBusy;
+    private string accentHex = Appearance.AccentHex;
+    private string? wallNote;
+    private string wallNoteKind = "";
+
+    private static readonly (string Id, string Zh, string En, string Hex)[] AccentPresets =
+    {
+        (Appearance.AccentTeal, "青色", "Teal", "#22d3ee"),
+        (Appearance.AccentIndigo, "靛蓝", "Indigo", "#818cf8"),
+        (Appearance.AccentRose, "玫红", "Rose", "#f472b6"),
+        (Appearance.AccentAmber, "琥珀", "Amber", "#fbbf24"),
+        (Appearance.AccentGreen, "翠绿", "Green", "#34d399"),
+        (Appearance.AccentSlate, "石墨", "Slate", "#94a3b8"),
+    };
+
+    private static readonly (string Id, string Zh, string En)[] WallPresets =
+    {
+        (Appearance.WallNone, "无壁纸", "None"),
+        (Appearance.WallMist, "薄雾", "Mist"),
+        (Appearance.WallAurora, "极光", "Aurora"),
+        (Appearance.WallDusk, "暮色", "Dusk"),
+        (Appearance.WallGrid, "网格", "Grid"),
+        (Appearance.WallCustom, "自定义", "Custom"),
+    };
+
+    private string ThemeLabel => Appearance.Theme switch
+    {
+        Appearance.Dark => AppState.T("深色", "Dark"),
+        Appearance.System => AppState.T("跟随系统", "System"),
+        _ => AppState.T("浅色", "Light"),
+    };
+
+    private string AccentLabel
+    {
+        get
+        {
+            if (Appearance.Accent == Appearance.AccentCustom)
+                return AppState.T("自定义 ", "Custom ") + Appearance.AccentHex;
+            foreach (var accent in AccentPresets)
+            {
+                if (accent.Id == Appearance.Accent)
+                    return AppState.T(accent.Zh, accent.En);
+            }
+            return AppState.T("青色", "Teal");
+        }
+    }
+
+    private string WallLabel
+    {
+        get
+        {
+            string wall = Appearance.Wallpaper;
+            foreach (var item in WallPresets)
+            {
+                if (item.Id == wall)
+                    wall = AppState.T(item.Zh, item.En);
+            }
+            string gradient = Appearance.Gradient switch
+            {
+                Appearance.GradientOff => AppState.T("纯色", "flat"),
+                Appearance.GradientVivid => AppState.T("鲜明", "vivid"),
+                _ => AppState.T("柔和", "soft"),
+            };
+            return wall + " · " + gradient;
+        }
+    }
+
+    private int GradientIdx => Appearance.Gradient switch
+    {
+        Appearance.GradientOff => 0,
+        Appearance.GradientVivid => 2,
+        _ => 1,
+    };
+
+    private string WallThumbStyle(string id)
+    {
+        if (id == Appearance.WallCustom && Appearance.WallpaperImage.Length > 0)
+            return $"--thumb:url('{Appearance.WallpaperImage}')";
+        return "";
+    }
+
+    private IEnumerable<Feature> Gated => Features.All.Where(f => f.RequiresAuthorization);
+
+    private void Unlock()
+    {
+        devMessage = null;
+        if (Features.TryUnlock(devCode))
+        {
+            devCode = "";
+            devMessageKind = "ok";
+            devMessage = AppState.T("授权成功，三项开发者功能现在可以开启。",
+                "Authorized - the three developer features can now be switched on.");
+        }
+        else
+        {
+            devMessageKind = "err";
+            devMessage = AppState.T("授权码不正确。", "That code is not correct.");
+        }
+    }
+
+    private void RevokeDev()
+    {
+        Features.Lock();
+        devLog = "";
+        devMessageKind = "warn";
+        devMessage = AppState.T("授权已注销，开发者功能恢复为红色未授权。",
+            "Authorization revoked; the developer features are red and locked again.");
+    }
+
+    private void ToggleFeature(string id)
+    {
+        Features.Toggle(id);
+        AppState.NotifyChanged();
+    }
+
+    private async Task RunSelfTest()
+    {
+        devBusy = true;
+        devMessage = null;
+        try
+        {
+            var progress = new Progress<string>(name =>
+                devLog = AppState.T($"正在检查：{name}", $"Checking: {name}"));
+            var results = await SelfTest.RunAsync(progress);
+            devLog = SelfTest.DescribeResults(results);
+            var failed = results.Count(r => !r.Ok);
+            devMessageKind = failed == 0 ? "ok" : "err";
+            devMessage = failed == 0
+                ? AppState.T($"{results.Count} 项全部通过。", $"All {results.Count} checks passed.")
+                : AppState.T($"{failed} 项失败，详见上方结果。", $"{failed} check(s) failed - see the results above.");
+        }
+        catch (Exception ex)
+        {
+            devMessageKind = "err";
+            devMessage = AppState.T($"自检本身失败（{ex.GetType().Name}）：{ex.Message}",
+                $"The self-test itself failed ({ex.GetType().Name}): {ex.Message}");
+        }
+        finally
+        {
+            devBusy = false;
+        }
+    }
+
+    private async Task ExportDiagAsync()
+    {
+        devBusy = true;
+        try
+        {
+            var builder = new System.Text.StringBuilder();
+            builder.AppendLine("CryptPouch diagnostics");
+            builder.AppendLine("time: " + DateTime.Now.ToString("o"));
+            builder.AppendLine("platform: " + (OperatingSystem.IsAndroid() ? "Android" : "Windows"));
+            builder.AppendLine("version: 2.18.3");
+            builder.AppendLine();
+            builder.AppendLine("-- recorded failures --");
+            builder.AppendLine(Diagnostics.Dump());
+            builder.AppendLine();
+            builder.AppendLine("-- self-test --");
+            builder.AppendLine(SelfTest.DescribeResults(await SelfTest.RunAsync()));
+
+            var path = Path.Combine(Files.SandboxDirectory,
+                "cryptpouch-diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt");
+            await File.WriteAllTextAsync(path, builder.ToString());
+            devLog = builder.ToString();
+            await Files.ShareAsync(path, "cryptpouch-diag");
+            devMessageKind = "ok";
+            devMessage = AppState.T($"诊断日志已写入 {Path.GetFileName(path)}",
+                $"Diagnostic log written to {Path.GetFileName(path)}");
+        }
+        catch (Exception ex)
+        {
+            devMessageKind = "err";
+            devMessage = AppState.T($"导出失败：{ex.Message}", $"Export failed: {ex.Message}");
+        }
+        finally
+        {
+            devBusy = false;
+        }
+    }
+
+    private void SetZh() => SetLang("zh");
+    private void SetEn() => SetLang("en");
+
+    private int LangIdx => AppState.Lang == "en" ? 1 : 0;
+
+    private int ThemeIdx => Appearance.Theme switch
+    {
+        Appearance.Dark => 1,
+        Appearance.System => 2,
+        _ => 0,
+    };
+
+    private int ButtonIdx => Appearance.Buttons switch
+    {
+        Appearance.OutlineButtons => 1,
+        Appearance.Soft => 2,
+        _ => 0,
+    };
+
+    private int CardIdx => Appearance.Cards switch
+    {
+        Appearance.Raised => 1,
+        Appearance.Glass => 2,
+        _ => 0,
+    };
+
+    private int BadgeIdx => Appearance.Badges switch
+    {
+        Appearance.OutlineBadges => 1,
+        Appearance.Dot => 2,
+        _ => 0,
+    };
+
+    private async Task SetTheme(string value)
+    {
+        Appearance.Theme = value;
+        await ApplyAppearance();
+    }
+
+    private async Task SetAccent(string value)
+    {
+        Appearance.Accent = value;
+        if (value != Appearance.AccentCustom)
+            accentHex = Appearance.AccentHex;
+        await ApplyAppearance();
+    }
+
+    private async Task ApplyCustomAccent()
+    {
+        Appearance.AccentHex = accentHex;
+        Appearance.Accent = Appearance.AccentCustom;
+        await ApplyAppearance();
+    }
+
+    private async Task SetGradient(string value)
+    {
+        Appearance.Gradient = value;
+        await ApplyAppearance();
+    }
+
+    private async Task SelectWall(string value)
+    {
+        if (value == Appearance.WallCustom && Appearance.WallpaperImage.Length == 0)
+        {
+            await PickWallpaperAsync();
+            return;
+        }
+        await SetWall(value);
+    }
+
+    private async Task SetWall(string value)
+    {
+        Appearance.Wallpaper = value;
+        wallNote = null;
+        await ApplyAppearance();
+    }
+
+    private async Task PickWallpaperAsync()
+    {
+        wallNote = null;
+        try
+        {
+            var picked = await JS.InvokeAsync<string[]>("cp.appearance.chooseWallpaper");
+            if (picked is null || picked.Length == 0)
+                return; // dialog closed
+
+            var error = picked.Length > 1 ? picked[1] ?? "" : "";
+            if (!string.IsNullOrEmpty(error))
+            {
+                wallNoteKind = "err";
+                wallNote = AppState.T($"无法使用这张图片：{error}", $"This image cannot be used: {error}");
+                return;
+            }
+
+            var image = picked[0] ?? "";
+            if (string.IsNullOrEmpty(image))
+                return; // cancelled or unreadable image
+
+            Appearance.WallpaperImage = image;
+            Appearance.Wallpaper = Appearance.WallCustom;
+            int kb = image.Length / 1024;
+            var sizeZh = kb < 1 ? "<1 KB" : $"约 {kb} KB";
+            var sizeEn = kb < 1 ? "under 1 KB" : $"about {kb} KB";
+            wallNoteKind = "ok";
+            wallNote = AppState.T($"壁纸已设置（{sizeZh}）", $"Wallpaper set ({sizeEn})");
+            await ApplyAppearance();
+        }
+        catch (Exception ex)
+        {
+            wallNoteKind = "err";
+            wallNote = AppState.T($"读取图片失败：{ex.Message}", $"Could not read the image: {ex.Message}");
+        }
+    }
+
+    private async Task ClearWallpaper()
+    {
+        Appearance.WallpaperImage = "";
+        Appearance.Wallpaper = Appearance.WallNone;
+        wallNoteKind = "ok";
+        wallNote = AppState.T("自定义壁纸已清除。", "Custom wallpaper cleared.");
+        await ApplyAppearance();
+    }
+
+    private async Task SetButtons(string value)
+    {
+        Appearance.Buttons = value;
+        await ApplyAppearance();
+    }
+
+    private async Task SetCards(string value)
+    {
+        Appearance.Cards = value;
+        await ApplyAppearance();
+    }
+
+    private async Task SetBadges(string value)
+    {
+        Appearance.Badges = value;
+        await ApplyAppearance();
+    }
+
+    private async Task ApplyAppearance()
+    {
+        await Appearance.ApplyAsync(JS);
+        StateHasChanged();
+    }
+
+    private void SetLang(string lang)
+    {
+        AppState.Lang = lang;
+    }
+
+    private void ApplyAlgorithm()
+    {
+        AppState.Algorithm = algorithm;
+    }
+
+    private void ApplySecure()
+    {
+        AppState.Secure = secure;
+    }
+
+    private void ApplyClip()
+    {
+        AppState.ClipAutoClear = clipAutoClear;
+    }
+
+    private void ApplyGuard()
+    {
+        AppState.ScreenGuardEnabled = screenGuard;
+    }
+}

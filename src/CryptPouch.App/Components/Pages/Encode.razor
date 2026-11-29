@@ -1,0 +1,355 @@
+@page "/encode"
+@inherits LocalizedPage
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@AppState.T("编码与经典密码", "Encodings and classical ciphers")</h1>
+        <div class="page-sub">@AppState.T("12 种 Base / 文本编码与 10 种经典密码：纯变换，不提供任何保密性。",
+            "12 base/text encodings and 10 classical ciphers: pure transforms, zero confidentiality.")</div>
+    </div>
+    <div class="pill-row">
+        <span class="badge beta">β @AppState.T("测试版", "BETA")</span>
+        <span class="badge">no encryption</span>
+    </div>
+</div>
+
+<div class="warn-strip" role="note">
+    <span class="warn-dot"></span>
+    <span>@AppState.T("这里的输出任何人都能还原，不能用于保护真实数据；需要保密请回到文本加密 / 文件加密。",
+        "Anyone can reverse this. It does not protect real data - use Text / Files encryption for that.")</span>
+</div>
+
+<HelpPanel Zh="功能说明 · 编码与经典密码" En="How it works · Encodings and ciphers" HintZh="字符范围与保密性" HintEn="character scope, secrecy">
+    <ul class="hint-list">
+        <li>@AppState.T("Base 编码：Base64 / Base64URL / Base32 / Base32hex / Base32 Crockford / Base16 / Base58 / Base62 / Ascii85 / URL 百分号编码 / HTML 实体 / Unicode 转义。解码容忍空格、换行与缺失的填充符；Base32 严格校验字母表，Base16 要求偶数位，Base58 拒绝 0/O/I/l，Crockford 把 O 读作 0、I/L 读作 1。",
+            "Base encodings: Base64 / Base64URL / Base32 / Base32hex / Base32 Crockford / Base16 / Base58 / Base62 / Ascii85 / URL percent-encoding / HTML entities / Unicode escapes. Decoding tolerates spaces, line breaks and missing padding; Base32 validates its alphabet, Base16 requires an even digit count, Base58 rejects 0/O/I/l, and Crockford reads O as 0 and I/L as 1.")</li>
+        <li>@AppState.T("字符范围：Base 编码处理任意 UTF-8 字节；经典密码只位移 ASCII 字母 A–Z / a–z，汉字、数字与标点原样保留，摩斯另含数字与常用标点。",
+            "Character scope: Base encodings handle arbitrary UTF-8 bytes; the classical ciphers only shift ASCII letters A-Z / a-z, leaving CJK, digits and punctuation untouched, while Morse also covers digits and common punctuation.")</li>
+        <li>@AppState.T("保密性：Base 与经典密码都只是换写法或换顺序，没有密钥强度，任何人可还原；凯撒 key 填 0 就是原样输出。",
+            "Secrecy: Base and classical ciphers only rewrite or reorder; they have no key strength and anyone can reverse them. A Caesar key of 0 simply returns the input.")</li>
+    </ul>
+</HelpPanel>
+
+<div class="card">
+    <div class="seg" style="--seg-n:2;--seg-i:@(classicMode ? 1 : 0)">
+        <button class="@(classicMode ? "" : "on")" @onclick="() => SwitchMode(false)">@AppState.T("Base 编码", "Base")</button>
+        <button class="@(classicMode ? "on" : "")" @onclick="() => SwitchMode(true)">@AppState.T("经典密码", "Classic")</button>
+    </div>
+
+    @if (!classicMode)
+    {
+        <div class="grid-2" style="margin-top:16px;">
+            <div>
+                <label class="field-label">@AppState.T("编码格式", "Encoding")</label>
+                <select @bind="scheme">
+                    <option value="base64">Base64</option>
+                    <option value="base64url">Base64URL（URL 安全）</option>
+                    <option value="base32">Base32（RFC 4648）</option>
+                    <option value="base32hex">Base32hex（扩展十六进制）</option>
+                    <option value="base32crockford">Base32 Crockford（免混淆）</option>
+                    <option value="base16">Base16 / Hex</option>
+                    <option value="base58">Base58（Bitcoin）</option>
+                    <option value="base62">Base62（0-9 A-Z a-z）</option>
+                    <option value="ascii85">Ascii85（Adobe）</option>
+                    <option value="url">URL 百分号编码</option>
+                    <option value="html">HTML 实体</option>
+                    <option value="unicode">Unicode 转义（\uXXXX）</option>
+                </select>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("方向", "Direction")</label>
+                <div class="seg" style="--seg-n:2;--seg-i:@(decoding ? 1 : 0)">
+                    <button class="@(decoding ? "" : "on")" @onclick="() => SetDecoding(false)">@AppState.T("编码", "Encode")</button>
+                    <button class="@(decoding ? "on" : "")" @onclick="() => SetDecoding(true)">@AppState.T("解码", "Decode")</button>
+                </div>
+            </div>
+        </div>
+        <div class="tip">@SchemeHint</div>
+    }
+    else
+    {
+        <div class="grid-2" style="margin-top:16px;">
+            <div>
+                <label class="field-label">@AppState.T("方法", "Method")</label>
+                <select @bind="method" @bind:after="ApplyDefaultKey">
+                    <option value="caesar">@AppState.T("凯撒（位移）", "Caesar (shift)")</option>
+                    <option value="rot13">ROT13</option>
+                    <option value="atbash">Atbash</option>
+                    <option value="affine">@AppState.T("仿射（a b）", "Affine (a b)")</option>
+                    <option value="vigenere">@AppState.T("维吉尼亚（关键词）", "Vigenere (keyword)")</option>
+                    <option value="beaufort">Beaufort</option>
+                    <option value="gronsfeld">Gronsfeld</option>
+                    <option value="railfence">@AppState.T("栅栏（轨数）", "Rail fence (rails)")</option>
+                    <option value="columnar">@AppState.T("列换位（关键词）", "Columnar (keyword)")</option>
+                    <option value="morse">@AppState.T("摩斯电码", "Morse")</option>
+                </select>
+            </div>
+            <div>
+                <label class="field-label">@AppState.T("算法参数（可留空）", "Algorithm parameter (optional)")</label>
+                <input type="text" @bind="key" placeholder="@KeyHint" disabled="@KeyDisabled" />
+            </div>
+        </div>
+        <div style="margin-top:16px;">
+            <label class="field-label">@AppState.T("方向", "Direction")</label>
+            <div class="seg" style="--seg-n:2;--seg-i:@(decoding ? 1 : 0)">
+                <button class="@(decoding ? "" : "on")" @onclick="() => SetDecoding(false)">@AppState.T("加密", "Encode")</button>
+                <button class="@(decoding ? "on" : "")" @onclick="() => SetDecoding(true)">@AppState.T("解密", "Decode")</button>
+            </div>
+        </div>
+        <div class="tip">@AppState.T(
+            "密钥是算法参数，不是登录密码；未填写时使用默认参数，可直接转换。经典密码只换字母的写法或顺序，没有任何密钥强度；汉字和标点原样保留，摩斯遇到无法表示的字符会整条报错。",
+            "The key is a cipher parameter, not a login password; when left empty, the default parameter is used so Transform works immediately. Classical ciphers only shuffle letters - no key strength at all. CJK and punctuation pass through; Morse refuses characters it cannot represent.")</div>
+    }
+
+    <div style="margin-top:16px;">
+        <label class="field-label">@AppState.T("输入", "Input")</label>
+        <textarea @bind="text" placeholder="@InputHint"></textarea>
+    </div>
+
+    <div class="btn-row">
+        <button class="btn primary" @onclick="Run">@AppState.T("转换", "Transform")</button>
+        <button class="btn" @onclick="CopyAsync" disabled="@string.IsNullOrEmpty(result)">@AppState.T("复制结果", "Copy")</button>
+        <button class="btn" @onclick="Clear">@AppState.T("清空", "Clear")</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(result))
+    {
+        <div style="margin-top:16px;">
+            <label class="field-label">@AppState.T("输出", "Output") · @(result.Length) @AppState.T("字符", "chars")</label>
+            <textarea class="cipher" readonly value="@result" style="min-height:120px;"></textarea>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="msg @messageKind">@message</div>
+    }
+</div>
+
+@code {
+    private bool classicMode;
+    private bool decoding;
+    private string scheme = "base64";
+    private string method = "caesar";
+    private string key = "";
+    private string text = "";
+    private string result = "";
+    private string? message;
+    private string messageKind = "";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+
+        var pending = TextHandoff.Take();
+        if (pending is null)
+            return;
+
+        text = pending.Text;
+        decoding = true;
+        result = "";
+        key = "";
+        message = null;
+        messageKind = "";
+
+        if (pending.Kind == TextContentKind.Classic)
+        {
+            classicMode = true;
+            method = pending.Method;
+            key = pending.Key;
+            messageKind = "ok";
+            message = AppState.T(
+                $"已从自动识别工具带入 {ClassicLabel(method, key)}；点「转换」查看解码结果。",
+                $"Auto-detect brought in {ClassicLabel(method, key)}; press Transform to decode.");
+        }
+        else if (pending.Kind == TextContentKind.Encoding)
+        {
+            classicMode = false;
+            scheme = pending.Method;
+            messageKind = "ok";
+            message = AppState.T(
+                $"已从自动识别工具带入 {EncodingLabel(scheme)}；点「转换」查看解码结果。",
+                $"Auto-detect brought in {EncodingLabel(scheme)}; press Transform to decode.");
+        }
+    }
+
+    private async Task SwitchMode(bool classic)
+    {
+        if (classicMode == classic)
+            return;
+
+        var oldResult = result;
+        classicMode = classic;
+        text = "";
+        key = classic ? DefaultKeyFor(method) : "";
+        result = "";
+        message = null;
+        messageKind = "";
+        await ClipboardService.ClearIfMatchesAsync(oldResult);
+    }
+
+    private async Task SetDecoding(bool decode)
+    {
+        if (decoding == decode)
+            return;
+
+        var oldResult = result;
+        decoding = decode;
+        if (!classicMode)
+        {
+            // Base codecs are a one-shot text transform: switching direction
+            // clears the sample. Classical cipher parameters stay so the same
+            // key can be reused for the opposite direction.
+            text = "";
+            key = "";
+        }
+        result = "";
+        message = null;
+        messageKind = "";
+        await ClipboardService.ClearIfMatchesAsync(oldResult);
+    }
+
+    private bool KeyDisabled => method is "rot13" or "atbash" or "morse";
+
+    private static string DefaultKeyFor(string value) => value switch
+    {
+        "caesar" => "3",
+        "affine" => "5 8",
+        "vigenere" or "beaufort" => "LEMON",
+        "gronsfeld" => "31415",
+        "railfence" => "3",
+        "columnar" => "ZEBRAS",
+        _ => "",
+    };
+
+    private void ApplyDefaultKey()
+    {
+        key = DefaultKeyFor(method);
+    }
+
+    private string KeyHint => method switch
+    {
+        "caesar" => AppState.T("位移，例如 3", "shift, e.g. 3"),
+        "affine" => AppState.T("两个与 26 互素的数，例如 5 8", "two numbers coprime with 26, e.g. 5 8"),
+        "vigenere" or "beaufort" => AppState.T("A-Z 关键词，例如 LEMON", "A-Z keyword, e.g. LEMON"),
+        "gronsfeld" => AppState.T("数字串，例如 31415", "digits, e.g. 31415"),
+        "railfence" => AppState.T("轨数，例如 3", "rails, e.g. 3"),
+        "columnar" => AppState.T("关键词，例如 ZEBRAS", "keyword, e.g. ZEBRAS"),
+        _ => AppState.T("此方法不需要密钥", "no key for this method"),
+    };
+
+    private string InputHint => classicMode
+        ? AppState.T("输入要转换的文本…（汉字与标点原样保留）", "Text to transform... (CJK and punctuation pass through)")
+        : (decoding ? AppState.T("粘贴要解码的文本…", "Paste text to decode...") : AppState.T("输入要编码的文本…", "Text to encode..."));
+
+    private string SchemeHint => scheme switch
+    {
+        "base64" => AppState.T("标准 Base64：A–Z a–z 0–9 + /，= 补齐；最通用的文本传输写法。",
+            "Standard Base64: A-Z a-z 0-9 + / with = padding; the most common text transport form."),
+        "base64url" => AppState.T("Base64URL：把 + / 换成 - _ 并去掉填充，适合 URL、文件名与 JWT。",
+            "Base64URL: replaces + / with - _ and drops padding, safe for URLs, file names and JWTs."),
+        "base32" => AppState.T("Base32（RFC 4648）：A–Z 2–7，忽略大小写，8 字符一组；适合人工抄写。",
+            "Base32 (RFC 4648): A-Z 2-7, case-insensitive, eight characters per group; easy to read aloud."),
+        "base32hex" => AppState.T("Base32hex（RFC 4648 扩展）：0–9 A–V，保持十六进制排序，适合数据库与索引。",
+            "Base32hex (RFC 4648 extended): 0-9 A-V, preserves hex ordering, suited to databases and indexes."),
+        "base32crockford" => AppState.T("Base32 Crockford：0–9 A–Z 去掉 I L O U，无填充；人工抄写不会把 0 和 O、1 和 I/l 读混。",
+            "Base32 Crockford: 0-9 A-Z without I L O U, no padding; humans cannot confuse 0 with O or 1 with I/l."),
+        "base16" => AppState.T("Base16 / Hex：0–9 A–F，每字节两位；最短但体积是原文的两倍。",
+            "Base16 / Hex: 0-9 A-F, two digits per byte; compact alphabet but twice the input size."),
+        "base58" => AppState.T("Base58（Bitcoin）：去掉 0 O I l 的 58 字符表，无填充；常见于地址与短标识。",
+            "Base58 (Bitcoin): 58-character alphabet without 0 O I l, no padding; common for addresses and short IDs."),
+        "base62" => AppState.T("Base62：0–9 A–Z a–z 共 62 个字符，无填充；比 Base58 短，适合短链接与文件名。",
+            "Base62: 62 characters 0-9 A-Z a-z, no padding; shorter than Base58, suited to short links and file names."),
+        "ascii85" => AppState.T("Ascii85（Adobe）：4 字节压成 5 个可打印字符，连续 0 用 z 表示；比 Base64 更短。",
+            "Ascii85 (Adobe): four bytes become five printable characters, runs of zero become z; shorter than Base64."),
+        "url" => AppState.T("URL 百分号编码：只保留 A–Z a–z 0–9 - . _ ~，其余按 UTF-8 转成 %XX；适合查询参数。",
+            "URL percent-encoding: keeps only A-Z a-z 0-9 - . _ ~ and turns everything else into UTF-8 %XX; suited to query parameters."),
+        "html" => AppState.T("HTML 实体：& < > 引号转成 &amp; 等命名实体，其余非 ASCII 字符转成 &#xXXXX;；可直接放进 HTML。",
+            "HTML entities: & < > and quotes become named entities such as &amp;, other non-ASCII characters become &#xXXXX;; safe to paste into HTML."),
+        "unicode" => AppState.T("Unicode 转义：非 ASCII 字符写成 \\uXXXX（超出 BMP 用 \\UXXXXXXXX），反斜杠写成 \\\\；适合源码与配置。",
+            "Unicode escape: non-ASCII characters become \\uXXXX (\\UXXXXXXXX beyond the BMP) and backslashes become \\\\; suited to source code and configuration."),
+        _ => AppState.T("纯文本编码，不提供保密性。", "A text encoding only; it provides no confidentiality."),
+    };
+
+    private string EncodingLabel(string value) => value switch
+    {
+        "base64" => "Base64",
+        "base64url" => "Base64URL",
+        "base32" => "Base32",
+        "base32hex" => "Base32hex",
+        "base32crockford" => "Base32 Crockford",
+        "base16" => "Base16",
+        "base58" => "Base58",
+        "base62" => "Base62",
+        "ascii85" => "Ascii85",
+        "url" => AppState.T("URL 百分号编码", "URL percent-encoding"),
+        "html" => AppState.T("HTML 实体", "HTML entities"),
+        "unicode" => AppState.T("Unicode 转义", "Unicode escapes"),
+        _ => value,
+    };
+
+    private string ClassicLabel(string value, string classicKey) => value switch
+    {
+        "caesar" => classicKey.Length > 0
+            ? AppState.T($"凯撒（位移 {classicKey}）", $"Caesar (shift {classicKey})")
+            : "Caesar",
+        "rot13" => "ROT13",
+        "atbash" => "Atbash",
+        "morse" => AppState.T("摩斯电码", "Morse"),
+        _ => value,
+    };
+
+    private void Run()
+    {
+        message = null;
+        messageKind = "";
+        result = "";
+        try
+        {
+            if (classicMode && !KeyDisabled && string.IsNullOrWhiteSpace(key))
+                key = DefaultKeyFor(method);
+
+            result = classicMode
+                ? ClassicCiphers.Transform(text, method, key, decoding)
+                : (decoding ? BaseCodec.Decode(text, scheme) : BaseCodec.Encode(text, scheme));
+            if (result.Length == 0)
+            {
+                messageKind = "warn";
+                message = AppState.T("结果是空字符串。", "The result is empty.");
+            }
+        }
+        catch (CryptPouchException ex)
+        {
+            messageKind = "err";
+            message = AppState.T($"转换失败：{ex.Message}", $"Transform failed: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = AppState.T($"转换失败（{ex.GetType().Name}）：{ex.Message}",
+                $"Transform failed ({ex.GetType().Name}): {ex.Message}");
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (string.IsNullOrEmpty(result))
+            return;
+        var copied = await ClipboardService.CopyAsync(result, true);
+        messageKind = copied ? "ok" : "err";
+        message = copied
+            ? AppState.T("已复制", "Copied")
+            : AppState.T("剪贴板不可用，请手动选择文本复制", "Clipboard unavailable - select the text and copy it manually");
+    }
+
+    private async Task Clear()
+    {
+        var oldResult = result;
+        text = "";
+        result = "";
+        key = "";
+        message = null;
+        messageKind = "";
+        await ClipboardService.ClearIfMatchesAsync(oldResult);
+    }
+}
