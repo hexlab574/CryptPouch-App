@@ -1,0 +1,28 @@
+Categories:
+  - Security
+License: MIT
+AuthorName: CryptPouch
+AuthorEmail: 2416120101@qq.com
+WebSite: https://github.com/hexlab574/CryptPouch-App
+SourceCode: https://github.com/hexlab574/CryptPouch-App
+IssueTracker: https://github.com/hexlab574/CryptPouch-App/issues
+Changelog: https://github.com/hexlab574/CryptPouch-App/releases
+
+AutoName: CryptPouch
+
+RepoType: git
+Repo: https://github.com/hexlab574/CryptPouch-App.git
+
+Binaries: https://github.com/hexlab574/CryptPouch-App/releases/download/v2.18.3/CryptPouch-2.18.3-arm64-v8a.apk
+AllowedAPKSigningKeys: d0d88d620be2b3ba8f61967d8fe0a6f5f7fb59da135bcdd66d2842d656cda5e4
+
+Builds:
+  - versionName: 2.18.3
+    versionCode: 21830
+    commit: v2.18.3
+    disable: .NET 9 + MAUI Blazor Hybrid with AOT cannot be cross-compiled in the F-Droid build environment (needs the .NET SDK plus Android NDK/AOT toolchain and roughly 2 GB of RAM per ABI); the signed APK is attached to the upstream tagged release instead
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 2.18.3
+CurrentVersionCode: 21830
