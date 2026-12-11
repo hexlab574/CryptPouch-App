@@ -22,19 +22,25 @@ ciphertext is produced and consumed on the local machine.
 - [Wallpaper and appearance](#wallpaper-and-appearance)
 - [Performance](#performance)
 - [Android notes](#android-notes)
+- [Windows code signing](#windows-code-signing)
 - [Verification](#verification)
 - [Known limitations](#known-limitations)
 - [CLI interoperability](#cli-interoperability)
 
 ## Quick start
 
-Windows: run `CryptPouch-2.17.0-win-x64.exe`. The first launch unpacks the runtime
-into `%LOCALAPPDATA%\CryptPouch\runtime\2.17.0` and opens the window. Later launches
-reuse that cache.
+Windows: run `CryptPouch-2.18.3-win-x64.exe` from the
+[2.18.3 release](https://github.com/hexlab574/CryptPouch-App/releases/tag/v2.18.3).
+The first launch unpacks the runtime into `%LOCALAPPDATA%\CryptPouch\runtime\2.18.3`
+and opens the window. Later launches reuse that cache. The exe carries a valid
+Authenticode signature, but the certificate is self-signed: on a machine that has not
+installed the root certificate, Windows reports the signature as unknown. See
+[Windows code signing](#windows-code-signing).
 
-Android: install `CryptPouch-2.17.0-release-visual9.apk`. The package is signed with
-the same release key as earlier versions, so it upgrades in place over v2.15.0 and
-v2.16.0 without uninstalling.
+Android: install `CryptPouch-2.18.3-arm64-v8a.apk` on a phone or tablet, or
+`CryptPouch-2.18.3-x86_64.apk` on an emulator or an Intel device. Both come from the
+same release and are signed with the same release key as earlier versions, so they
+upgrade in place over v2.15.0 through v2.18.2 without uninstalling.
 
 The interface starts in Chinese. Open Settings -> Language and choose English; every
 page follows immediately.
@@ -77,25 +83,23 @@ dotnet test tests\CryptPouch.Tests\CryptPouch.Tests.csproj -c Release
 
 ## Release artifacts
 
-Artifacts are kept under `D:\CryptPouch-dist`. New versions never overwrite older
-files.
+Every published version is attached to a release in this repository:
+https://github.com/hexlab574/CryptPouch-App/releases
 
-| Artifact | Path | Size | Notes |
-| --- | --- | --- | --- |
-| Windows single exe (this version) | `D:\CryptPouch-dist\CryptPouch-2.17.0-win-x64.exe` | 137,901,567 B (131.51 MiB) | One file; unpacks once to `%LOCALAPPDATA%\CryptPouch\runtime\2.17.0`; SHA-256 `29F981E47237CC6C75DEE75C12B9017DDCDFDF1E2D036991D9453B39E3DC2BCB` |
-| Windows portable directory (this version) | `D:\CryptPouch-dist\windows-x64-visual9\` | 261,930,164 B (640 files) | Run `CryptPouch.App.exe`; FileVersion 2.17.0.0 |
-| Windows zip (this version) | `D:\CryptPouch-dist\CryptPouch-2.17.0-win-x64-visual9.zip` | 101,133,178 B (96.45 MiB) | 640 entries, no top-level folder; SHA-256 `7A5AE0CB8A7116A578DC73EF83EC369F34AC59D4B682FF12944351E3F5C387FB` |
-| Android APK (this version) | `D:\CryptPouch-dist\android\CryptPouch-2.17.0-release-visual9.apk` | 40,799,106 B (38.91 MiB) | versionCode 21700, versionName 2.17.0; SHA-256 `D903CC2BE93F8B799F4FAD47D4671BC58D1D6BDC55F2107420D6795AC6E18FA0` |
-| Windows single exe (v2.16.0) | `D:\CryptPouch-dist\CryptPouch-2.16.0-win-x64.exe` | 130.98 MiB | Kept for rollback; its launcher icon is the old .NET placeholder |
-| Windows portable directory (v2.16.0) | `D:\CryptPouch-dist\windows-x64-visual7\` | 257,532,690 B | Previous visual build |
-| Android APK (v2.15.0) | `D:\CryptPouch-dist\android\CryptPouch-2.15.0-release-visual6.apk` | 38.51 MB | Same signing key |
+| Artifact | Size | Notes |
+| --- | --- | --- |
+| `CryptPouch-2.18.3-win-x64.exe` | 142,110,496 B (135.53 MiB) | Single file; unpacks once to `%LOCALAPPDATA%\CryptPouch\runtime\2.18.3`; Authenticode-signed; SHA-256 `46F5464B9284BD792627D4B2C69CA06136EC668C01688EF1116232DA5E9196DD` |
+| `CryptPouch-2.18.3-arm64-v8a.apk` | 25,292,288 B (24.12 MiB) | versionCode 21830, versionName 2.18.3, `arm64-v8a` |
+| `CryptPouch-2.18.3-x86_64.apk` | 25,652,171 B (24.46 MiB) | versionCode 21830, versionName 2.18.3, `x86_64` |
+| `SHA256SUMS-2.18.3.txt` | 95 B | Checksum for the Windows exe |
+| `SHA256SUMS-2.18.3-apk.txt` | 193 B | Checksums for both APKs |
 
-Android package identity: `com.hexlab.cryptpouch`, minSdk 24, targetSdk 35,
-`arm64-v8a` and `x86_64`.
+The APK is split per ABI to keep each file under the 30 MB limit of a release asset.
+Both packages carry the same `versionCode` and the same signing certificate, so a
+device installs whichever one matches its architecture and nothing else differs.
+Files from earlier versions stay online unchanged.
 
-Machine-readable checksums for the three current artifacts are in
-`D:\CryptPouch-dist\SHA256SUMS-2.17.0.txt`.
-
+Android package identity: `com.hexlab.cryptpouch`, minSdk 24, targetSdk 35.
 ## Single-exe distribution
 
 A normal .NET single-file publish cannot absorb a MAUI Blazor `wwwroot`: the static
@@ -103,7 +107,7 @@ files stay next to the exe. CryptPouch therefore uses a small self-extracting la
 (`tools\CryptPouch.Launcher`) that embeds the complete portable build as `payload.zip`.
 
 - First launch verifies and unpacks 640 files into
-  `%LOCALAPPDATA%\CryptPouch\runtime\2.17.0`, then starts `CryptPouch.App.exe` from
+  `%LOCALAPPDATA%\CryptPouch\runtime\2.18.3`, then starts `CryptPouch.App.exe` from
   that cache. On the reference machine this took 12.5 seconds.
 - Later launches reuse the cache and start in about 1.4 seconds.
 - A named mutex prevents two launches from unpacking at the same time.
@@ -113,8 +117,11 @@ files stay next to the exe. CryptPouch therefore uses a small self-extracting la
 - Nothing is written to the registry and no administrator rights are required. To
   remove the app, delete the exe and `%LOCALAPPDATA%\CryptPouch`.
 
-The exe is not code-signed. Windows SmartScreen may show "Unknown publisher" on the
-first download; choose "More info" then "Run anyway" only if the SHA-256 matches.
+The exe is Authenticode-signed with a self-signed certificate, so Windows reports the
+signature as valid only after the root certificate is installed. SmartScreen judges
+download reputation rather than signature validity, so a freshly published file may
+still show "Windows protected your PC"; choose "More info" then "Run anyway" after
+confirming the SHA-256. See [Windows code signing](#windows-code-signing).
 
 ## Application icon
 
@@ -284,7 +291,39 @@ authority.
   The certificate fingerprint above identifies that key in public; the key itself is not
   distributed here. Generate your own keystore to build a signed APK locally.
 
+## Windows code signing
+
+The Windows build is signed with a two-level self-signed chain: a root CA that only
+issues certificates, and a leaf certificate with `CA=false` and EKU Code Signing that
+signs the executable. Signing directly with a self-signed CA certificate makes Windows
+report `TRUST_E_BASIC_CONSTRAINTS` instead of a valid signature, which is why the chain
+has two levels.
+
+| | Subject | SHA-1 thumbprint | Valid until |
+| --- | --- | --- | --- |
+| Root | `CN=CryptPouch Self-Signed Root CA, O=HexLab, C=CN` | `C28F02627BA5DF9EA3FDEE3048476AA5427B3605` | 2046-12-09 |
+| Leaf | `CN=HexLab CryptPouch, OU=Release, O=HexLab, C=CN` | `C3ABDD458735099487CBE17DC033BB7B11B2DCC6` | 2031-12-09 |
+
+Both keys are 4096-bit RSA with SHA-256. The private keys are not in this repository.
+`signing/windows-codesign/` holds the root certificate, the install script, the signing
+script and a generator for a replacement chain; the README in that folder documents the
+whole flow.
+
+To trust the signature on a machine, download `CryptPouch-CodeSign-Root.cer` and
+`Install-CryptPouchCert.ps1` from that folder, keep them side by side, and run:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\Install-CryptPouchCert.ps1           # current user
+pwsh -ExecutionPolicy Bypass -File .\Install-CryptPouchCert.ps1 -AllUsers # all users
+```
+
+Afterwards `Get-AuthenticodeSignature .\CryptPouch-2.18.3-win-x64.exe` reports `Valid`.
+Trust is per machine: the same unmodified file on a machine without the root
+certificate reports an unknown error, which means the certificate is missing, not that
+the file is damaged.
 ## Verification
+
+*The table below records the run that shipped with 2.17.0. The 2.18.3 build uses the same pipeline and is checked by signature, checksum and package contents before upload.*
 
 | Check | Method | Result |
 | --- | --- | --- |
@@ -313,7 +352,8 @@ authority.
   `Flush(flushToDisk: true)`; the data reaches the OS, but a power cut immediately
   afterwards can lose it. Settings -> Developer options -> Platform self-test shows
   whether the strong flush is available.
-- The Windows exe is unsigned, so SmartScreen may warn on first run.
+- The Windows exe is signed with a self-signed certificate, so SmartScreen reputation
+  warnings can still appear until the file has been downloaded widely.
 - The app has no true single-file direct-load mechanism for Blazor static assets.
 - ICO is not supported as a wallpaper. The fix is a clean rejection, not ICO
   decoding; Windows ICO support would require a platform decoder and would still fail
@@ -348,7 +388,7 @@ Argon2id parameters.
 ## Upgrade notes
 
 - Windows: replace the old exe. The new version uses a separate cache folder
-  (`runtime\2.17.0`), so a first run after upgrade unpacks again.
+  (`runtime\2.18.3`), so a first run after upgrade unpacks again.
 - Android: install the new APK over the old one. The signing certificate is unchanged,
   so user data and app settings survive.
 - Appearance and language preferences persist in `ui-state.json` across both
@@ -356,12 +396,11 @@ Argon2id parameters.
 
 ## Downloads
 
-Prebuilt binaries are published on the release repository:
-https://github.com/hexlab574/CryptPouch-Releases/releases/latest
+- Windows and Android builds: https://github.com/hexlab574/CryptPouch-App/releases
+- Self-hosted F-Droid repository: https://hexlab574.github.io/CryptPouch-FDroid/repo
 
-Android APKs are also submitted to the open-source stores (F-Droid and IzzyOnDroid).
-New versions never overwrite older files.
-
+New versions never overwrite older files. Android APKs are also submitted to the
+open-source stores (F-Droid and IzzyOnDroid).
 ## License
 
 MIT. See [LICENSE](LICENSE).
