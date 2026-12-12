@@ -304,15 +304,15 @@ authority.
 | --- | --- | --- |
 | Unit tests | `dotnet test -c Release` | 92 / 92 passed, including all 12 encodings and the new Crockford/Base62/HTML/Unicode cases |
 | Windows build | `dotnet build -c Release -f net9.0-windows10.0.19041.0` | 0 warnings, 0 errors |
-| Windows portable package | publish to `windows-x64-visual9` | 640 files, 261,930,164 B, FileVersion 2.17.0.0 |
+| Windows portable package | publish to `pub\2190` | 640 files, FileVersion 2.19.0.0; single exe packs them into a 100.61 MB payload |
 | Windows exe icon | extract icon from `CryptPouch.App.exe` and compare with source artwork | Real artwork, not the .NET placeholder |
 | Mode clearing (text) | CDP: type plaintext and password, switch to decrypt, switch back | Plaintext, ciphertext and password all empty in both directions |
 | Encoding UI | CDP: read the encoding select and run Base62 on "Hello" | 12 options; output `5TP3P3v` |
 | Encoding mode clearing | CDP: type input/key/result, switch direction | Input, key, result and clipboard copy cleared |
-| Version labels | CDP: read sidebar and settings | `v2.17.0 / Win + Android`, settings pill `v2.17.0` |
+| Version labels | CDP: read sidebar and settings | `V2.19.0 / WIN + ANDROID`, settings pill `v2.19.0`; brand tile renders a 24x24 inline SVG |
 | Wallpaper gate | JS gate: `.ico`, `.svg`, `.tif`, `.heic`, `.avif` names and magic bytes | Rejected with a message before decode, no WebView crash |
 | Custom accent | Set `#7c3aed`, read `--accent`, `.btn.primary` background and shadow | Accent variables and button shadow follow the picker |
-| Android APK | `apksigner verify` and `aapt2 dump badging` | Signer `CN=CryptPouch, OU=HexLab, O=HexLab, C=CN`, SHA-256 `d0d88d62...56cda5e4`; package `com.hexlab.cryptpouch`, versionCode 21700, versionName 2.17.0, minSdk 24, targetSdk 35; 40,799,106 B |
+| Android APK | `apksigner verify` and `aapt2 dump badging` on both ABI splits | Signer `CN=CryptPouch, OU=HexLab, O=HexLab, C=CN`, SHA-256 `d0d88d62...56cda5e4`; package `com.hexlab.cryptpouch`, versionCode 21900, versionName 2.19.0, minSdk 24, targetSdk 35; arm64 24,706,495 B, x86_64 25,222,225 B |
 
 ## Known limitations
 
@@ -327,7 +327,7 @@ authority.
   `Flush(flushToDisk: true)`; the data reaches the OS, but a power cut immediately
   afterwards can lose it. Settings -> Developer options -> Platform self-test shows
   whether the strong flush is available.
-- The Windows exe is unsigned, so SmartScreen may warn on first run.
+- The Windows exe is signed with a self-signed certificate, not a commercial one; SmartScreen still warns until the root certificate from `signing\windows-codesign` is installed.
 - The app has no true single-file direct-load mechanism for Blazor static assets.
 - ICO is not supported as a wallpaper. The fix is a clean rejection, not ICO
   decoding; Windows ICO support would require a platform decoder and would still fail
@@ -362,7 +362,7 @@ Argon2id parameters.
 ## Upgrade notes
 
 - Windows: replace the old exe. The new version uses a separate cache folder
-  (`runtime\2.17.0`), so a first run after upgrade unpacks again.
+  (`runtime\2.19.0-r1`), so a first run after upgrade unpacks again.
 - Android: install the new APK over the old one. The signing certificate is unchanged,
   so user data and app settings survive.
 - Appearance and language preferences persist in `ui-state.json` across both
