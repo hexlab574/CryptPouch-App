@@ -44,6 +44,26 @@ namespace CryptPouch.App.Services
             return await MaterializeAsync(picked);
         }
 
+        /// <summary>
+        /// Turns a typed, pasted or dropped path into the same shape the picker
+        /// returns. Drops and pastes routinely arrive with surrounding quotes or
+        /// a stray trailing space, so those come off before the existence check.
+        /// </summary>
+        public PickedFile FromPath(string? raw)
+        {
+            var text = (raw ?? "").Trim().Trim('"').Trim();
+            if (string.IsNullOrEmpty(text))
+                throw new InvalidOperationException("Path is empty");
+
+            var full = Path.GetFullPath(text);
+            if (Directory.Exists(full))
+                throw new InvalidOperationException($"That path is a folder: {full}");
+            if (!File.Exists(full))
+                throw new InvalidOperationException($"File not found: {full}");
+
+            return new PickedFile(full, Path.GetFileName(full), new FileInfo(full).Length);
+        }
+
         /// <summary>Multi-select picker: one go for a whole batch on Android.</summary>
         public async Task<IReadOnlyList<PickedFile>> PickManyAsync(string title)
         {
@@ -114,6 +134,68 @@ namespace CryptPouch.App.Services
         /// </summary>
         public Task<string?> PublishResultAsync(string sourcePath, string displayName)
             => AndroidStorage.PublishToDownloadsAsync(sourcePath, displayName, MimeFor(displayName));
+
+        /// <summary>
+        /// Windows "save as" dialog for the output path. The picker creates the
+        /// file empty; the crypto core then writes over it.
+        /// </summary>
+        public async Task<string?> PickSaveFileAsync(string suggestedName)
+        {
+#if WINDOWS
+            var ext = Path.GetExtension(suggestedName);
+            if (string.IsNullOrEmpty(ext))
+                ext = ".cp";
+
+            var picker = new Windows.Storage.Pickers.FileSavePicker
+            {
+                SuggestedFileName = Path.GetFileNameWithoutExtension(suggestedName),
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary
+            };
+            picker.FileTypeChoices.Add("CryptPouch", new List<string> { ext });
+            AttachToWindow(picker);
+
+            var file = await picker.PickSaveFileAsync();
+            return file?.Path;
+#else
+            // Android writes through the system save dialog after the fact.
+            return await Task.FromResult<string?>(null);
+#endif
+        }
+
+        /// <summary>Windows folder picker: the result keeps the source file name.</summary>
+        public async Task<string?> PickFolderAsync()
+        {
+#if WINDOWS
+            var picker = new Windows.Storage.Pickers.FolderPicker
+            {
+                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Desktop
+            };
+            picker.FileTypeFilter.Add("*");
+            AttachToWindow(picker);
+
+            var folder = await picker.PickSingleFolderAsync();
+            return folder?.Path;
+#else
+            return await Task.FromResult<string?>(null);
+#endif
+        }
+
+#if WINDOWS
+        /// <summary>
+        /// WinRT pickers are not modal to anything by default; without an owner
+        /// HWND they open behind the app or fail outright.
+        /// </summary>
+        private static void AttachToWindow(object picker)
+        {
+            var native = Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?
+                .Handler?.PlatformView as Microsoft.UI.Xaml.Window;
+            if (native is null)
+                return;
+
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(native);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        }
+#endif
 
         /// <summary>Output path next to the default output folder, never overwriting.</summary>
         public string NextOutputPath(string suggestedName)

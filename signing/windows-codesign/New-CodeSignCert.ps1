@@ -25,18 +25,10 @@
 [CmdletBinding()]
 param(
     [string]$OutputDirectory = $PSScriptRoot,
-    [string]$PfxPassword = ''
+    [string]$PfxPassword = 'CpCodeSign2026!'
 )
 
 $ErrorActionPreference = 'Stop'
-
-if (-not $PfxPassword) {
-    $raw = [byte[]]::new(18)
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($raw)
-    $PfxPassword = [Convert]::ToBase64String($raw).Replace('/','_').Replace('+','-').TrimEnd('=')
-    Write-Output "已生成 pfx 口令：$PfxPassword"
-    Write-Output '请立刻保存该口令，脚本不会再次显示，丢失后 pfx 无法再导入。'
-}
 Add-Type -AssemblyName System.Security.Cryptography.X509Certificates
 
 $rootSubject = 'CN=CryptPouch Self-Signed Root CA, O=HexLab, C=CN'

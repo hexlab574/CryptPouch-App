@@ -46,8 +46,38 @@
 
     <div class="status-bar-safe-area"></div>
 
+    <!-- Boot cover. Painted by the HTML itself, so it is on screen before Blazor
+         has parsed a single component; MainLayout removes it on first render. -->
+    <div id="cp-boot" role="status" aria-label="正在启动 CryptPouch">
+        <div class="cp-boot-badge" aria-hidden="true">
+            <span class="cp-boot-ripple"></span>
+            <span class="cp-boot-glyph" aria-hidden="true">
+                <svg viewBox="0 0 40 40" focusable="false">
+                    <defs>
+                        <linearGradient id="cpBootInk" x1="6" y1="6" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                            <stop offset="0" stop-color="#a8f6ff" />
+                            <stop offset=".45" stop-color="#22d3ee" />
+                            <stop offset="1" stop-color="#3b82f6" />
+                        </linearGradient>
+                        <linearGradient id="cpBootCollar" x1="0" y1="13" x2="0" y2="17" gradientUnits="userSpaceOnUse">
+                            <stop offset="0" stop-color="#e8feff" />
+                            <stop offset="1" stop-color="#8ceefb" />
+                        </linearGradient>
+                    </defs>
+                    <path d="M13.6 15.4v-2.9a6.4 6.4 0 0 1 12.8 0v2.9" fill="none" stroke="url(#cpBootInk)" stroke-width="3.2" stroke-linecap="round" />
+                    <path d="M10.2 15.4h19.6c1.5 0 2.5 1 2.8 2.5l.9 5.7c.5 4.1-2.9 6.4-6.2 6.4H12.7c-3.3 0-6.7-2.3-6.2-6.4l.9-5.7c.3-1.5 1.3-2.5 2.8-2.5z" fill="url(#cpBootInk)" />
+                    <rect x="8.9" y="13.8" width="22.2" height="2.9" rx="1.45" fill="url(#cpBootCollar)" />
+                    <path d="M20 21.2a2.6 2.6 0 0 1 .9 5l.5 2.7h-2.8l.5-2.7a2.6 2.6 0 0 1 .9-5z" fill="#04080e" fill-opacity="0.92" />
+                </svg>
+            </span>
+        </div>
+        <div class="cp-boot-name" aria-hidden="true">CryptPouch</div>
+        <div class="cp-boot-sub" aria-hidden="true">ARGON2ID · AEAD · OFFLINE</div>
+        <div class="cp-boot-bar" aria-hidden="true"><span></span></div>
+    </div>
+
     <div id="app">
-        <div style="padding:40px;color:#5a6c81;font-family:system-ui,sans-serif;">CryptPouch loading…</div>
+        <div style="padding:40px;color:#5a6c81;font-family:system-ui,sans-serif;">正在启动…</div>
     </div>
 
     <div id="blazor-error-ui">

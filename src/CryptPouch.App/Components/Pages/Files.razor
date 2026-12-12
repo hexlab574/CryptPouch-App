@@ -1,6 +1,7 @@
 @page "/files"
 @inherits LocalizedPage
 @inject PlatformFileService FileSvc
+@inject DropHub Drop
 
 <div class="page-head">
     <div>
@@ -34,8 +35,18 @@
 
     <div style="margin-top:16px;">
         <label class="field-label">@AppState.T("源文件", "Source file")</label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            <button class="btn" @onclick="PickAsync">@AppState.T("选择文件", "Choose file")</button>
+        <div class="drop-field" data-drop="source">
+            <span class="drop-icon" aria-hidden="true">⇣</span>
+            <input type="text" class="mono"
+                   @bind="sourcePath" @bind:event="oninput"
+                   @onkeydown="OnPathKey"
+                   placeholder="@AppState.T("拖入文件，或粘贴完整路径", "Drop a file, or paste a full path")" />
+            <button class="btn ghost" @onclick="LoadTyped" disabled="@string.IsNullOrWhiteSpace(sourcePath)">@AppState.T("读取", "Read")</button>
+            <button class="btn" @onclick="PickAsync">@AppState.T("浏览…", "Browse…")</button>
+        </div>
+        <div class="drop-hint">@AppState.T("从资源管理器直接拖进来即可；路径栏支持右键复制粘贴。", "Drag a file in from Explorer; right-click the path field to copy or paste.")</div>
+
+        <div class="source-row">
             @if (picked is not null)
             {
                 <span class="badge ok">@picked.Name</span>
@@ -46,10 +57,6 @@
                 <span class="badge">@AppState.T("未选择", "none yet")</span>
             }
         </div>
-        @if (picked is not null)
-        {
-            <div class="tip mono" style="word-break:break-all;">@picked.Path</div>
-        }
     </div>
 
     @if (!decryptMode)
@@ -85,8 +92,15 @@
 
     <div style="margin-top:16px;">
         <label class="field-label">@AppState.T("输出路径", "Output path")</label>
-        <input type="text" class="cipher" @bind="outputPath" />
-        <div class="tip">@AppState.T("可以直接填文件夹，保存时按源文件名命名；留空则写入应用数据目录，可用分享按钮把结果发出去。", "A folder is fine - the file gets the source name; leave it empty to use the app data folder, then Share to send it out.")</div>
+        <div class="drop-field" data-drop="output">
+            <span class="drop-icon" aria-hidden="true">⇥</span>
+            <input type="text" class="mono"
+                   @bind="outputPath" @bind:event="oninput"
+                   placeholder="@SuggestPreview()" />
+            <button class="btn ghost" @onclick="PickOutputFileAsync">@AppState.T("选择…", "Choose…")</button>
+            <button class="btn ghost" @onclick="PickOutputFolderAsync">@AppState.T("目录…", "Folder…")</button>
+        </div>
+        <div class="drop-hint">@AppState.T("拖到这里就写入该路径，也可以右键粘贴；填文件夹时按源文件名命名，留空写入应用数据目录。", "Drop a file here to write to that path, or paste it. A folder keeps the source name; empty means the app data folder.")</div>
         @if (OperatingSystem.IsAndroid())
         {
             <div class="tip">@AppState.T("结果默认落在应用沙盒；点「保存到手机」可以存进下载目录等你能直接浏览的位置。", "Results land in the app sandbox by default - tap \"Save to device\" to put them in Downloads or any folder you can browse.")</div>
@@ -125,6 +139,7 @@
     private PickedFile? picked;
     private bool decryptMode;
     private bool busy;
+    private string sourcePath = "";
     private bool secureNow = AppState.Secure;
     private string algorithm = AppState.Algorithm;
     private string password = "";
@@ -136,6 +151,45 @@
     private string? lastOutput;
     private string fileName = "";
 
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Drop.PathsDropped += OnPathsDropped;
+    }
+
+    public override void Dispose()
+    {
+        Drop.PathsDropped -= OnPathsDropped;
+        base.Dispose();
+    }
+
+    private void OnPathsDropped(IReadOnlyList<string> paths, string slot)
+    {
+        var first = paths.Count > 0 ? paths[0] : null;
+        if (string.IsNullOrEmpty(first))
+            return;
+
+        // The native drop arrives on the UI thread but not inside this page's
+        // render context, so marshal before touching component state.
+        _ = InvokeAsync(() =>
+        {
+            if (slot == "output")
+            {
+                // Aimed at the output field: that path is where the result goes.
+                outputPath = first!;
+            }
+            else
+            {
+                sourcePath = first!;
+                ApplyPath(first!);
+                // A fresh source re-derives the output unless the user typed one.
+                if (string.IsNullOrWhiteSpace(outputPath))
+                    outputPath = Suggest();
+            }
+            StateHasChanged();
+        });
+    }
+
     private void SetMode(bool decrypt)
     {
         if (busy || decryptMode == decrypt)
@@ -145,6 +199,7 @@
         // output path or result: switching modes is also a privacy boundary.
         decryptMode = decrypt;
         picked = null;
+        sourcePath = "";
         fileName = "";
         password = "";
         outputPath = "";
@@ -159,48 +214,115 @@
     {
         try
         {
-            picked = await FileSvc.PickAsync(AppState.T("选择要处理的文件", "Choose a file"));
-            if (picked is null)
+            var file = await FileSvc.PickAsync(AppState.T("选择要处理的文件", "Choose a file"));
+            if (file is null)
                 return;
 
-            fileName = picked.Name;
-            var detection = FileCipher.Detect(picked.Path);
-
-            // A selected .cp volume is a strong signal that the user wants to
-            // decrypt. Switch the pane without going through SetMode, which
-            // would drop the file that was just picked.
-            if (detection.IsVolume && !decryptMode)
-            {
-                decryptMode = true;
-                password = "";
-                lastOutput = null;
-                progress = 0;
-                stage = "";
-                messageKind = detection.Legacy ? "warn" : "ok";
-                message = detection.Legacy
-                    ? AppState.T($"识别到旧格式 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
-                        $"Detected legacy {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.")
-                    : AppState.T($"识别到 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
-                        $"Detected {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.");
-            }
-            else if (decryptMode && !detection.IsVolume)
-            {
-                messageKind = "warn";
-                message = AppState.T("所选文件没有 CryptPouch 卷头，可能不是 .cp 卷。",
-                    "This file has no CryptPouch volume header; it may not be a .cp volume.");
-            }
-            else
-            {
-                message = null;
-            }
-
-            outputPath = Suggest();
+            sourcePath = file.Path;
+            ApplyPicked(file);
         }
         catch (Exception ex)
         {
             messageKind = "err";
             message = ex.Message;
         }
+    }
+
+    private void LoadTyped() => ApplyPath(sourcePath);
+
+    /// <summary>Placeholder for the output field: the path that will be used if left empty.</summary>
+    private string SuggestPreview()
+        => picked is null
+            ? AppState.T("留空则写入应用数据目录", "Empty = app data folder")
+            : Suggest();
+
+    private async Task PickOutputFileAsync()
+    {
+        try
+        {
+            var path = await FileSvc.PickSaveFileAsync(SuggestedName());
+            if (!string.IsNullOrWhiteSpace(path))
+                outputPath = path!;
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private async Task PickOutputFolderAsync()
+    {
+        try
+        {
+            var dir = await FileSvc.PickFolderAsync();
+            if (!string.IsNullOrWhiteSpace(dir))
+                outputPath = dir!;
+        }
+        catch (Exception ex)
+        {
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private void OnPathKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            ApplyPath(sourcePath);
+    }
+
+    private void ApplyPath(string raw)
+    {
+        try
+        {
+            ApplyPicked(FileSvc.FromPath(raw));
+        }
+        catch (Exception ex)
+        {
+            picked = null;
+            fileName = "";
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
+
+    private void ApplyPicked(PickedFile file)
+    {
+        picked = file;
+        fileName = file.Name;
+        var detection = FileCipher.Detect(file.Path);
+
+        // A selected .cp volume is a strong signal that the user wants to
+        // decrypt. Switch the pane without going through SetMode, which
+        // would drop the file that was just picked.
+        if (detection.IsVolume && !decryptMode)
+        {
+            decryptMode = true;
+            password = "";
+            lastOutput = null;
+            progress = 0;
+            stage = "";
+            messageKind = detection.Legacy ? "warn" : "ok";
+            message = detection.Legacy
+                ? AppState.T($"识别到旧格式 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
+                    $"Detected legacy {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.")
+                : AppState.T($"识别到 {detection.Format} 卷，已切到解密；输入密码后点「解密文件」。",
+                    $"Detected {detection.Format} volume; switched to Decrypt. Enter the password, then press Decrypt.");
+        }
+        else if (decryptMode && !detection.IsVolume)
+        {
+            messageKind = "warn";
+            message = AppState.T("所选文件没有 CryptPouch 卷头，可能不是 .cp 卷。",
+                "This file has no CryptPouch volume header; it may not be a .cp volume.");
+        }
+        else
+        {
+            message = null;
+            messageKind = "";
+        }
+
+        outputPath = Suggest();
     }
 
     private string SuggestedName()

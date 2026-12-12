@@ -29,6 +29,41 @@ window.cp = {
         return true;
     },
 
+    // Keep <html lang> honest so hyphenation, font fallback and screen readers
+    // follow the language the user actually reads. index.html ships zh-CN.
+    setLang: function (lang) {
+        document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    },
+
+    // Boot cover. index.html paints it before Blazor exists; MainLayout calls
+    // done() on its first render. Floored at ~820ms so the four-part animation
+    // actually plays, and the node is removed once faded, so it can
+    // never swallow a click after it is gone.
+    boot: (function () {
+        var el = document.getElementById('cp-boot');
+        var start = (window.performance && performance.now) ? performance.now() : Date.now();
+        var finished = false;
+        function stamp() {
+            return (window.performance && performance.now) ? performance.now() : Date.now();
+        }
+        function hide() {
+            if (!el || finished) return;
+            finished = true;
+            el.classList.add('cp-boot-out');
+            setTimeout(function () {
+                if (el && el.parentNode) el.parentNode.removeChild(el);
+                el = null;
+            }, 560);
+        }
+        return {
+            done: function () {
+                var wait = 820 - (stamp() - start);
+                if (wait > 0) { setTimeout(hide, wait); return; }
+                hide();
+            }
+        };
+    })(),
+
     // Keep the WebView from scrolling behind the soft keyboard on Android.
     blurActive: function () {
         if (document.activeElement && document.activeElement.blur) {
@@ -52,8 +87,236 @@ window.cp = {
         sidebar.classList.remove('nav-open');
         var btn = document.querySelector('.nav-toggle');
         if (btn) btn.setAttribute('aria-expanded', 'false');
-    }
+    },
+
+    // Windows resolves the real path in MainPage's native drop handler and
+    // calls deliver(); the DOM only ever sees File objects, which carry a name
+    // and bytes but no path - and the crypto core streams from a path.
+    drop: (function () {
+        var ref = null;
+        function paint(on) {
+            document.documentElement.classList.toggle('cp-dropping', !!on);
+        }
+        return {
+            register: function (dotNetRef) { ref = dotNetRef; },
+            hover: paint,
+            // x / y are the pointer position WebView2 reported for the drop, in
+            // the same units as CSS pixels. If a .drop-field sits under it, the
+            // page gets its data-drop name so the right field is filled.
+            deliver: function (paths, x, y) {
+                paint(false);
+                if (!paths || !paths.length || !ref) return;
+                var slot = '';
+                if (typeof x === 'number' && typeof y === 'number' && document.elementFromPoint) {
+                    var el = document.elementFromPoint(x, y);
+                    var field = el && el.closest ? el.closest('.drop-field[data-drop]') : null;
+                    if (field) slot = field.getAttribute('data-drop') || '';
+                }
+                ref.invokeMethodAsync('OnPathsDropped', paths, slot);
+            }
+        };
+    })()
 };
+
+// A dropped file must never navigate the WebView away from the app. The native
+// hook swallows the drop on Windows; this keeps Android and any build without
+// that hook from turning the window into a file preview.
+(function () {
+    function hasFiles(e) {
+        var types = e.dataTransfer && e.dataTransfer.types;
+        if (!types) return false;
+        for (var i = 0; i < types.length; i++) {
+            if (types[i] === 'Files') return true;
+        }
+        return false;
+    }
+
+    ['dragenter', 'dragover', 'drop'].forEach(function (name) {
+        document.addEventListener(name, function (e) {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (name === 'drop') {
+                cp.drop.hover(false);
+            } else {
+                cp.drop.hover(true);
+            }
+        }, true);
+    });
+
+    // Leaving the window entirely never fires a DOM drop, so clear the hint.
+    window.addEventListener('blur', function () { cp.drop.hover(false); });
+})();
+
+// App-styled right-click menu. WebView2's own menu is inconsistent across
+// builds and always in the OS language, so copy / cut / paste / select-all are
+// drawn here; paste falls back to the native clipboard through .NET when the
+// async clipboard API is refused.
+cp.menu = (function () {
+    var node = null;
+    var ref = null;
+    var home = null;
+
+    function close() {
+        if (node && node.parentNode) node.parentNode.removeChild(node);
+        node = null;
+        home = null;
+    }
+
+    function editable(el) {
+        if (!el) return false;
+        var tag = el.tagName;
+        if (tag === 'TEXTAREA') return !el.disabled && !el.readOnly;
+        if (tag === 'INPUT') {
+            if (/^(checkbox|radio|range|file|color|button|submit|reset)$/i.test(el.type)) return false;
+            return !el.disabled && !el.readOnly;
+        }
+        return !!el.isContentEditable;
+    }
+
+    function selectedText(el) {
+        if (editable(el) && typeof el.selectionStart === 'number') {
+            return el.value.slice(el.selectionStart, el.selectionEnd) || '';
+        }
+        var sel = window.getSelection();
+        return sel ? String(sel) : '';
+    }
+
+    async function writeClipboard(text) {
+        if (!text) return false;
+        try { return await cp.copy(text); } catch (e) { return false; }
+    }
+
+    async function readClipboard() {
+        try {
+            if (navigator.clipboard && navigator.clipboard.readText) {
+                var text = await navigator.clipboard.readText();
+                if (text) return text;
+            }
+        } catch (e) {
+            // Reading is gated by a WebView permission; the native side is next.
+        }
+        if (ref) {
+            try { return (await ref.invokeMethodAsync('ReadClipboard')) || ''; } catch (e) { return ''; }
+        }
+        return '';
+    }
+
+    function replaceSelection(el, text) {
+        if (!text) return;
+        el.focus();
+        if (typeof el.setRangeText === 'function') {
+            var start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+            var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
+            el.setRangeText(text, start, end, 'end');
+        } else if (el.isContentEditable) {
+            document.execCommand('insertText', false, text);
+        }
+        // Blazor binds on change; input keeps the UI in sync while typing.
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function cutSelection(el) {
+        if (typeof el.setRangeText === 'function') {
+            el.setRangeText('', el.selectionStart, el.selectionEnd, 'end');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (el.isContentEditable) {
+            document.execCommand('delete');
+        }
+    }
+
+    function selectAll(el) {
+        if (editable(el)) {
+            el.focus();
+            el.select();
+            return;
+        }
+        var range = document.createRange();
+        range.selectNodeContents(el);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+
+    function build(el) {
+        var canEdit = editable(el);
+        var text = selectedText(el);
+        var list = [
+            { label: '剪切', key: 'Ctrl+X', on: canEdit && !!text, run: function () { writeClipboard(text); cutSelection(el); } },
+            { label: '复制', key: 'Ctrl+C', on: !!text, run: function () { writeClipboard(text); } },
+            { label: '粘贴', key: 'Ctrl+V', on: canEdit, run: async function () { replaceSelection(el, await readClipboard()); } },
+            { label: '全选', key: 'Ctrl+A', on: true, run: function () { selectAll(el); } }
+        ];
+
+        var box = document.createElement('div');
+        box.className = 'ctx-menu';
+        box.setAttribute('role', 'menu');
+
+        list.forEach(function (action) {
+            var row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'ctx-item' + (action.on ? '' : ' is-off');
+            row.setAttribute('role', 'menuitem');
+            row.disabled = !action.on;
+            row.innerHTML = '<span>' + action.label + '</span><kbd>' + action.key + '</kbd>';
+            row.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            row.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!action.on) return;
+                close();
+                action.run();
+            });
+            box.appendChild(row);
+        });
+
+        return box;
+    }
+
+    function place(box, x, y) {
+        document.body.appendChild(box);
+        var rect = box.getBoundingClientRect();
+        var left = Math.min(x, window.innerWidth - rect.width - 8);
+        var top = Math.min(y, window.innerHeight - rect.height - 8);
+        box.style.left = Math.max(8, left) + 'px';
+        box.style.top = Math.max(8, top) + 'px';
+    }
+
+    document.addEventListener('contextmenu', function (e) {
+        var el = e.target;
+        close();
+
+        var canEdit = editable(el);
+        var text = selectedText(el);
+        if (!canEdit && !text) {
+            // Nothing to act on: leave the platform menu alone.
+            return;
+        }
+
+        e.preventDefault();
+        home = el;
+        node = build(el);
+        place(node, e.clientX, e.clientY);
+    }, true);
+
+    document.addEventListener('mousedown', function (e) {
+        if (node && !node.contains(e.target)) close();
+    }, true);
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') close();
+    });
+
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    document.addEventListener('scroll', close, true);
+
+    return {
+        register: function (dotNetRef) { ref = dotNetRef; }
+    };
+})();
 
 // Phone layout is decided here instead of by a CSS media query on purpose:
 // the Android WebView inside Blazor reports a viewport width that does not
@@ -542,3 +805,10 @@ cp.appearance = (function () {
         });
     } catch (e) { /* ignore */ }
 })();
+
+// Safety net: if the Blazor host never reports (script error, engine failure),
+// the cover must not stay on top forever. Generous on purpose - a slow cold
+// start on a low-end phone still gets to finish its own boot.
+setTimeout(function () {
+    try { if (window.cp && cp.boot) cp.boot.done(); } catch (e) { /* ignore */ }
+}, 12000);

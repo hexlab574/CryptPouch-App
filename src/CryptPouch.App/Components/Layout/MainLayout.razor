@@ -1,4 +1,5 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
 @inject IJSRuntime JS
 
 <div class="wall" aria-hidden="true"></div>
@@ -16,6 +17,10 @@
 <BetaNotice />
 
 @code {
+    private DotNetObjectReference<MainLayout>? _bridge;
+
+    [Inject] private DropHub Drop { get; set; } = default!;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // index.html carries the default (light) attributes; this replays the
@@ -23,7 +28,50 @@
         // calls the same helper whenever the user changes a look.
         if (firstRender)
         {
+            // One bridge for both: dropped paths from the native window hook and
+            // clipboard reads for the right-click menu.
+            _bridge = DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("cp.drop.register", _bridge); } catch { /* Android has no drop */ }
+            try { await JS.InvokeVoidAsync("cp.menu.register", _bridge); } catch { /* menu still works without paste fallback */ }
+
             await Appearance.ApplyAsync(JS);
+
+            // The language was picked from the OS before the first frame (AppState
+            // resolves "system" on startup); mirror it onto <html lang>.
+            try { await JS.InvokeVoidAsync("cp.setLang", AppState.Lang); } catch { /* cosmetic only */ }
+
+            // The boot cover in index.html is dropped only now: the stored look is
+            // already applied, so the shell is never revealed in the wrong theme.
+            try { await JS.InvokeVoidAsync("cp.boot.done"); } catch { /* cover stays, timer clears it */ }
         }
+    }
+
+    [JSInvokable]
+    public void OnPathsDropped(string[] paths, string? slot)
+    {
+        if (paths is null || paths.Length == 0)
+            return;
+        Drop.Raise(paths, slot ?? "");
+    }
+
+    /// <summary>Clipboard read for the right-click menu when the WebView refuses navigator.clipboard.readText.</summary>
+    [JSInvokable]
+    public async Task<string> ReadClipboard()
+    {
+        try
+        {
+            var text = await Clipboard.Default.GetTextAsync();
+            return text ?? "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    public void Dispose()
+    {
+        _bridge?.Dispose();
+        _bridge = null;
     }
 }

@@ -9,7 +9,7 @@
         <div class="page-sub">@AppState.T("外观、默认强度与互操作说明。", "Appearance, default cost and interoperability notes.")</div>
     </div>
     <div class="pill-row">
-        <span class="badge info">v2.18.3</span>
+        <span class="badge info">v2.19.0</span>
         <span class="badge">.NET 9 · MAUI</span>
     </div>
 </div>
@@ -27,11 +27,12 @@
 
 <div class="card">
     <div class="card-title">@AppState.T("界面语言", "Language")</div>
-    <div class="seg" style="--seg-n:2;--seg-i:@LangIdx">
-        <button class="@(AppState.Lang == "zh" ? "on" : "")" @onclick="SetZh">中文</button>
-        <button class="@(AppState.Lang == "en" ? "on" : "")" @onclick="SetEn">English</button>
+    <div class="seg" style="--seg-n:3;--seg-i:@LangIdx">
+        <button class="@(AppState.LangMode == AppState.LangSystem ? "on" : "")" @onclick="SetSystemLang">@AppState.T("跟随系统", "System")</button>
+        <button class="@(AppState.LangMode == AppState.LangZh ? "on" : "")" @onclick="SetZh">中文</button>
+        <button class="@(AppState.LangMode == AppState.LangEn ? "on" : "")" @onclick="SetEn">English</button>
     </div>
-    <div class="tip">@AppState.T("切换后所有页面立即跟随，不需要重启。", "Every page follows immediately; no restart needed.")</div>
+    <div class="tip">@LangTip</div>
 </div>
 
 <div class="card">
@@ -482,7 +483,7 @@
             builder.AppendLine("CryptPouch diagnostics");
             builder.AppendLine("time: " + DateTime.Now.ToString("o"));
             builder.AppendLine("platform: " + (OperatingSystem.IsAndroid() ? "Android" : "Windows"));
-            builder.AppendLine("version: 2.18.3");
+            builder.AppendLine("version: 2.19.0");
             builder.AppendLine();
             builder.AppendLine("-- recorded failures --");
             builder.AppendLine(Diagnostics.Dump());
@@ -510,10 +511,31 @@
         }
     }
 
-    private void SetZh() => SetLang("zh");
-    private void SetEn() => SetLang("en");
+    private void SetSystemLang() => SetLang(AppState.LangSystem);
+    private void SetZh() => SetLang(AppState.LangZh);
+    private void SetEn() => SetLang(AppState.LangEn);
 
-    private int LangIdx => AppState.Lang == "en" ? 1 : 0;
+    private int LangIdx => AppState.LangMode switch
+    {
+        AppState.LangZh => 1,
+        AppState.LangEn => 2,
+        _ => 0,
+    };
+
+    private string LangTip
+    {
+        get
+        {
+            var culture = AppState.SystemCulture;
+            if (AppState.LangMode == AppState.LangSystem)
+                return AppState.T(
+                    "跟随系统：检测到的系统语言是 " + culture + "，界面据此自动选中文或 English。改动即时生效，不需要重启。",
+                    "Following the OS: it reports " + culture + ", so the UI picked Chinese or English from it. Changes apply instantly, no restart.");
+            return AppState.T(
+                "已手动指定，忽略系统语言（系统当前报告 " + culture + "）。改动即时生效，不需要重启。",
+                "Pinned by hand, so the OS locale (" + culture + ") is ignored. Changes apply instantly, no restart.");
+        }
+    }
 
     private int ThemeIdx => Appearance.Theme switch
     {
@@ -657,9 +679,15 @@
         StateHasChanged();
     }
 
-    private void SetLang(string lang)
+    private void SetLang(string mode)
     {
-        AppState.Lang = lang;
+        AppState.LangMode = mode;
+        _ = SyncHtmlLang();
+    }
+
+    private async Task SyncHtmlLang()
+    {
+        try { await JS.InvokeVoidAsync("cp.setLang", AppState.Lang); } catch { /* cosmetic only */ }
     }
 
     private void ApplyAlgorithm()

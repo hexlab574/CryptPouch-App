@@ -5,7 +5,10 @@
              xmlns:components="clr-namespace:CryptPouch.App.Components"
              x:Class="CryptPouch.App.MainPage">
 
-    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+    <!-- BackgroundColor matches MauiSplashScreen's #070A0F: on Android the native
+         WebView paints white by default, which flashed between the splash drawable
+         and the HTML boot cover. Windows is unaffected by the colour but stays in sync. -->
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html" BackgroundColor="#070A0F">
         <BlazorWebView.RootComponents>
             <RootComponent Selector="#app" ComponentType="{x:Type components:Routes}" />
         </BlazorWebView.RootComponents>

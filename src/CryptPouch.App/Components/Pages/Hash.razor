@@ -1,6 +1,7 @@
 @page "/hash"
 @inherits LocalizedPage
 @inject PlatformFileService Files
+@inject DropHub Drop
 
 <div class="page-head">
     <div>
@@ -45,14 +46,23 @@
         {
             <div>
                 <label class="field-label">@AppState.T("文件", "File")</label>
-                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                    <button class="btn" @onclick="PickAsync">@AppState.T("选择文件", "Choose file")</button>
-                    @if (picked is not null)
-                    {
+                <div class="drop-field">
+                    <span class="drop-icon" aria-hidden="true">⇣</span>
+                    <input type="text" class="mono"
+                           @bind="sourcePath" @bind:event="oninput"
+                           @onkeydown="OnPathKey"
+                           placeholder="@AppState.T("拖入文件，或粘贴完整路径", "Drop a file, or paste a full path")" />
+                    <button class="btn ghost" @onclick="LoadTyped" disabled="@string.IsNullOrWhiteSpace(sourcePath)">@AppState.T("读取", "Read")</button>
+                    <button class="btn" @onclick="PickAsync">@AppState.T("浏览…", "Browse…")</button>
+                </div>
+                <div class="drop-hint">@AppState.T("支持从资源管理器拖入；路径栏支持右键复制粘贴。", "Drag a file in from Explorer; right-click the path field to copy or paste.")</div>
+                @if (picked is not null)
+                {
+                    <div class="source-row">
                         <span class="badge ok">@picked.Name</span>
                         <span class="badge">@PlatformFileService.HumanSize(picked.Size)</span>
-                    }
-                </div>
+                    </div>
+                }
             </div>
         }
     </div>
@@ -105,6 +115,59 @@
     private string messageKind = "";
     private double progress;
     private PickedFile? picked;
+    private string sourcePath = "";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Drop.PathsDropped += OnPathsDropped;
+    }
+
+    public override void Dispose()
+    {
+        Drop.PathsDropped -= OnPathsDropped;
+        base.Dispose();
+    }
+
+    private void OnPathsDropped(IReadOnlyList<string> paths, string slot)
+    {
+        var first = paths.Count > 0 ? paths[0] : null;
+        if (string.IsNullOrEmpty(first))
+            return;
+
+        _ = InvokeAsync(() =>
+        {
+            fileMode = true;
+            sourcePath = first;
+            ApplyPath(first);
+            StateHasChanged();
+        });
+    }
+
+    private void LoadTyped() => ApplyPath(sourcePath);
+
+    private void OnPathKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            ApplyPath(sourcePath);
+    }
+
+    private void ApplyPath(string raw)
+    {
+        try
+        {
+            picked = Files.FromPath(raw);
+            digest = "";
+            message = null;
+            messageKind = "";
+        }
+        catch (Exception ex)
+        {
+            picked = null;
+            messageKind = "err";
+            message = ex.Message;
+        }
+    }
 
     private void SetFileMode(bool file)
     {
@@ -113,6 +176,7 @@
 
         fileMode = file;
         picked = null;
+        sourcePath = "";
         text = "";
         digest = "";
         progress = 0;
@@ -124,7 +188,11 @@
     {
         try
         {
-            picked = await Files.PickAsync(AppState.T("选择要校验的文件", "Choose a file to hash"));
+            var file = await Files.PickAsync(AppState.T("选择要校验的文件", "Choose a file to hash"));
+            if (file is null)
+                return;
+            picked = file;
+            sourcePath = file.Path;
             digest = "";
         }
         catch (Exception ex)

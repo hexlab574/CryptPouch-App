@@ -8,7 +8,7 @@ internal static class Program
     // Keep this in sync with CryptPouch.App's ApplicationDisplayVersion. A new
     // version gets a new cache folder, so an in-place upgrade never overwrites
     // a running copy.
-    private const string Version = "2.18.3";
+    private const string Version = "2.19.0";
     // Bump this whenever the payload changes without a version bump. The
     // runtime folder is keyed by both, so an older extraction cannot silently
     // serve stale UI from %LOCALAPPDATA%.
@@ -27,6 +27,21 @@ internal static class Program
 
             try
             {
+                // One process only. Two instances share the same WebView2 user
+                // data folder, and the second one silently hands back a dead
+                // WebView (a blank white window), so hand focus to the running
+                // copy instead of starting another.
+                var alreadyRunning = ActivateRunningInstance();
+                if (alreadyRunning == RunningInstance.Activated)
+                    return 0;
+                if (alreadyRunning == RunningInstance.Windowless)
+                {
+                    MessageBoxW(IntPtr.Zero,
+                        "CryptPouch 已经在运行，但窗口没有响应。\n请先在任务管理器中结束 CryptPouch.App.exe，然后重新打开。",
+                        "CryptPouch", 0x00000030u /* MB_ICONWARNING */);
+                    return 1;
+                }
+
                 var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrWhiteSpace(local))
                     throw new InvalidOperationException("Cannot resolve LocalApplicationData.");
@@ -55,6 +70,49 @@ internal static class Program
         {
             MessageBoxW(IntPtr.Zero, ex.Message, "CryptPouch 启动失败 / failed to start", 0x00000010u);
             return 1;
+        }
+    }
+
+    private enum RunningInstance
+    {
+        None,
+        Activated,
+        Windowless
+    }
+
+    private static RunningInstance ActivateRunningInstance()
+    {
+        // The mutex above only covers preparation, so a second double-click can
+        // land while the first child is still booting. Give it a few seconds to
+        // put a window up before giving up on it.
+        var deadline = Environment.TickCount64 + 10000;
+        while (true)
+        {
+            var processes = Process.GetProcessesByName("CryptPouch.App");
+            if (processes.Length == 0)
+                return RunningInstance.None;
+
+            foreach (var process in processes)
+            {
+                try
+                {
+                    var handle = process.MainWindowHandle;
+                    if (handle == IntPtr.Zero)
+                        continue;
+                    if (IsIconic(handle))
+                        ShowWindow(handle, SW_RESTORE);
+                    SetForegroundWindow(handle);
+                    return RunningInstance.Activated;
+                }
+                catch
+                {
+                    // A process that exits mid-scan just means no window here.
+                }
+            }
+
+            if (Environment.TickCount64 >= deadline)
+                return RunningInstance.Windowless;
+            Thread.Sleep(250);
         }
     }
 
@@ -114,4 +172,15 @@ internal static class Program
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private const int SW_RESTORE = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 }

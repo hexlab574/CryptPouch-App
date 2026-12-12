@@ -27,8 +27,8 @@
         <ApplicationId>com.hexlab.cryptpouch</ApplicationId>
 
         <!-- Versions -->
-        <ApplicationDisplayVersion>2.18.3</ApplicationDisplayVersion>
-        <ApplicationVersion>21830</ApplicationVersion>
+        <ApplicationDisplayVersion>2.19.0</ApplicationDisplayVersion>
+        <ApplicationVersion>21900</ApplicationVersion>
 
         <!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
         <WindowsPackageType>None</WindowsPackageType>

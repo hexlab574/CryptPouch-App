@@ -246,6 +246,14 @@ html[data-theme="light"][data-wall="grid"] .wall {
     font-size: 17px;
 }
 
+/* The mark is an inline SVG (pouch + padlock), so no font can redraw it. */
+.brand-mark svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+    filter: drop-shadow(0 0 8px rgb(var(--accent-rgb) / 0.35));
+}
+
 .brand-text { line-height: 1.15; }
 .brand-name { font-weight: 700; letter-spacing: 0.4px; }
 .brand-sub { font-size: 11px; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; }
@@ -820,6 +828,7 @@ html.is-mobile .sidebar-head {
 
 html.is-mobile .brand { flex: 1 1 auto; padding: 2px 0; gap: 9px; }
 html.is-mobile .brand-mark { width: 30px; height: 30px; font-size: 15px; }
+html.is-mobile .brand-mark svg { width: 21px; height: 21px; }
 html.is-mobile .nav-toggle { display: inline-flex; }
 
 html.is-mobile .nav-scroll {
@@ -866,6 +875,7 @@ html.is-mobile .card { padding: 14px; }
     .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .brand { flex: 1 1 auto; padding: 2px 0; gap: 9px; }
     .brand-mark { width: 30px; height: 30px; font-size: 15px; }
+    .brand-mark svg { width: 21px; height: 21px; }
     .nav-toggle { display: inline-flex; }
     .nav-scroll {
         display: flex;
@@ -1560,4 +1570,538 @@ html[data-theme="light"] .w-wall-grid {
 .w-wall-custom {
     background-image: var(--thumb, none);
     background-color: var(--panel-2);
+}
+
+/* ---------------------------------------------------------------------------
+   Motion layer.
+
+   Four additions that read as one system with the tokens above: they follow the
+   accent, the gradient switch and the reduced-motion preference, and none of
+   them changes layout, hit areas or the DOM.
+
+   Where the ideas come from: the component galleries that Bilibili creators
+   cover most often - React Bits (spotlight cards, shiny text), Uiverse (loader
+   and button micro-interactions), Aceternity and Magic UI (border beams). Those
+   libraries are React plus Tailwind, so nothing below is ported code: each
+   effect is re-implemented against this app's own --accent / --mx / --my
+   variables. That is also the only safe route licence-wise. React Bits ships
+   MIT plus a Commons Clause forbidding redistribution of the components
+   themselves, "whether alone, in a bundle, or as a ported version", and this
+   repository is MIT - copying its CSS in would break that clause and misstate
+   the licence of this file.
+   --------------------------------------------------------------------------- */
+
+/* 1. Page entrance is already handled above by cp-page-in and its stagger, so
+   nothing is added here. An earlier draft did add a second `.main > *` rule and
+   a duplicate `cp-rise` keyframe; the probe showed the existing rule wins by
+   specificity anyway, and the duplicate keyframe silently replaced the one the
+   sidebar nav uses. Both were removed rather than left to fight. */
+
+/* 2. Spotlight border. The sheen in .card::after is a soft pool inside the
+   card; this is the ring around it: a 1px gradient stroke that tracks the
+   pointer and fades in with the hover. The mask keeps only the padding ring, so
+   the card fill is untouched and text contrast never moves.
+
+   The query is deliberately wider than the sheen's `(hover: hover) and
+   (pointer: fine)`: on a laptop with a touchscreen the primary pointer can
+   report as coarse, which drops that pair to false and would leave the ring
+   dead. `any-pointer: fine` means "a precise pointer exists at all", so a
+   touchscreen laptop with a mouse still gets it, while a phone does not. */
+@media (hover: hover), (any-pointer: fine) {
+    .card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        border-radius: inherit;
+        padding: 1.5px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity var(--dur) var(--ease);
+        background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%),
+            rgb(var(--accent-rgb) / 0.92), rgb(var(--accent-2-rgb) / 0.45) 45%, transparent 72%);
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+    }
+    .card:hover::before { opacity: 1; }
+}
+
+/* 3. Shiny page title. A light band crosses the heading once every seven
+   seconds: slow enough to read as material rather than as a loading state.
+   Guarded by @supports, because a WebView without background-clip:text would
+   otherwise paint the title transparent and invisible. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+    .page-title {
+        background-image: linear-gradient(100deg,
+            var(--text-strong) 0%, var(--text-strong) 34%,
+            var(--accent-soft) 48%,
+            var(--text-strong) 62%, var(--text-strong) 100%);
+        background-size: 260% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        animation: cp-shine 7s linear infinite;
+    }
+
+    @keyframes cp-shine {
+        from { background-position: 200% 0; }
+        to { background-position: -60% 0; }
+    }
+}
+
+/* 4. Progress flow. The bar already animates its width; stripes moving at a
+   constant speed say "still working" between width updates, which is where a
+   1 GiB file otherwise looks frozen. */
+.bar > span { position: relative; overflow: hidden; }
+.bar > span::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(115deg,
+        rgb(255 255 255 / 0.22) 0 8px, transparent 8px 18px);
+    animation: cp-stripe 1.1s linear infinite;
+}
+
+/* Named cp-stripe, not cp-flow: cp-flow already exists in the motion section
+   above for background-position sweeps, and a second @keyframes with the same
+   name replaces the first for every element that uses it. */
+@keyframes cp-stripe { to { transform: translate3d(-18px, 0, 0); } }
+
+/* Everything above is decoration. When the OS asks for less motion, drop all of
+   it; the app stays fully usable. */
+@media (prefers-reduced-motion: reduce) {
+    .page-title,
+    .bar > span::after { animation: none; }
+    .card::before { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Motion layer II - two interactions from component demos seen on Bilibili
+   (a conic-gradient border sweep and a :has()-driven group), re-implemented
+   against this file's own tokens. No third-party code is copied.
+   --------------------------------------------------------------------------- */
+
+/* An <angle> custom property is just a string until it is registered, so the
+   browser would jump 0deg -> 360deg instead of turning. var(--cp-cta, 135deg)
+   keeps a valid angle when @property itself is unsupported. */
+@property --cp-cta {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 135deg;
+}
+
+/* 1. The primary button keeps moving while the pointer is on it: same two
+   colours, rotating, so the light sweeps around instead of sitting still.
+   Only on hover, and only when enabled - a disabled CTA must look dead. */
+@supports (background: conic-gradient(from 0deg, red, blue)) {
+    .btn.primary:hover:not(:disabled) {
+        background: conic-gradient(from var(--cp-cta, 135deg),
+            var(--accent-soft), var(--accent-2), var(--accent-soft));
+        animation: cp-cta-turn 5s linear infinite;
+    }
+}
+
+@keyframes cp-cta-turn { to { --cp-cta: 495deg; } }
+
+/* 2. A row of actions reads as one group: the button under the pointer stays
+   at full strength and its neighbours step back, which is what makes a
+   three-button row scan as "this one, not those". :has() does it with no JS;
+   without :has() support every button simply stays solid. The transition list
+   is repeated in full because a shorthand here would drop .btn's own
+   transform / box-shadow easing. */
+.btn-row > .btn {
+    transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease),
+                background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+                opacity .18s var(--ease);
+}
+
+@media (hover: hover), (any-pointer: fine) {
+    .btn-row:has(> .btn:hover) > .btn:not(:hover):not(:disabled) { opacity: .62; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn.primary:hover:not(:disabled) { animation: none; }
+    .btn-row:has(> .btn:hover) > .btn:not(:hover):not(:disabled) { opacity: 1; }
+}
+/* .btn:active shortens the press to 60ms. The shorthand above would win that
+   declaration on source order alone, so the press timing is restated here. */
+.btn-row > .btn:active { transition-duration: .06s; }
+/* ---------------------------------------------------------------------------
+   Boot cover ("开屏"). index.html paints it before Blazor exists, so the first
+   frame is the lock turning instead of the word "loading". MainLayout calls
+   cp.boot.done() on first render; the element then fades, scales up 3.5% and
+   deletes itself. Colours come from the same tokens as the shell, so the cover
+   is already in the user's theme when it hands over.
+   --------------------------------------------------------------------------- */
+#cp-boot {
+    position: fixed;
+    inset: 0;
+    z-index: 1400;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    background:
+        radial-gradient(120% 90% at 50% 14%, var(--body-glow-1), transparent 60%),
+        radial-gradient(90% 80% at 86% 108%, var(--body-glow-2), transparent 58%),
+        var(--bg);
+    transition: opacity .42s var(--ease), transform .42s var(--ease);
+    will-change: opacity, transform;
+}
+
+#cp-boot.cp-boot-out {
+    opacity: 0;
+    transform: scale(1.035);
+    pointer-events: none;
+}
+
+/* The mark: a conic arc turning around the diamond, inside a hairline track. */
+.cp-boot-badge {
+    position: relative;
+    width: 88px;
+    height: 88px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--line), 0 0 42px rgb(var(--accent-rgb) / 0.16);
+    animation: cp-boot-in .7s var(--ease-spring) both;
+}
+
+.cp-boot-badge::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg,
+        transparent 0 58%, rgb(var(--accent-rgb) / 0.55) 78%,
+        var(--accent-soft) 92%, transparent 100%);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+    animation: cp-boot-spin 1.5s linear infinite;
+}
+
+/* One outward ring on entry - the "unlock" beat, then it stays quiet. */
+.cp-boot-ripple {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
+    animation: cp-boot-ripple 1.05s var(--ease) .1s both;
+    pointer-events: none;
+}
+
+.cp-boot-glyph {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    filter: drop-shadow(0 0 14px rgb(var(--accent-rgb) / 0.45));
+}
+
+.cp-boot-glyph svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.cp-boot-name {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--text-strong);
+    animation: cp-boot-rise .5s var(--ease) .04s both;
+}
+
+.cp-boot-sub {
+    margin-top: -8px;
+    font-size: 10.5px;
+    letter-spacing: .22em;
+    color: var(--text-faint);
+    animation: cp-boot-rise .5s var(--ease) .08s both;
+}
+
+.cp-boot-bar {
+    width: 176px;
+    height: 3px;
+    border-radius: 3px;
+    background: rgb(var(--accent-rgb) / 0.14);
+    overflow: hidden;
+    animation: cp-boot-rise .5s var(--ease) .12s both;
+}
+
+/* The track is tinted, so the empty state still reads as a progress rail and
+   never like a stray grey rule; the swept segment is wider than the gap it
+   leaves, which keeps something moving on screen at every frame. */
+.cp-boot-bar > span {
+    display: block;
+    width: 44%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, var(--accent-soft) 28%, var(--accent) 72%, transparent);
+    animation: cp-boot-sweep 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes cp-boot-in {
+    from { opacity: 0; transform: scale(.86); }
+    60% { opacity: 1; transform: scale(1.045); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes cp-boot-spin { to { transform: rotate(360deg); } }
+
+@keyframes cp-boot-ripple {
+    from { opacity: .9; transform: scale(.72); }
+    to { opacity: 0; transform: scale(1.7); }
+}
+
+@keyframes cp-boot-rise {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Ping-pong, not a straight pass: the segment is 44% of the rail, so a full
+   sweep would leave the rail empty for a sixth of every cycle - which is
+   exactly what a screenshot taken at the wrong moment catches. Bouncing
+   between -25% and 175% keeps something on the rail at every frame. */
+@keyframes cp-boot-sweep {
+    from { transform: translateX(-25%); }
+    to { transform: translateX(175%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cp-boot-badge,
+    .cp-boot-name,
+    .cp-boot-sub,
+    .cp-boot-bar { animation: none; }
+    .cp-boot-badge::before { animation: none; opacity: .5; }
+    .cp-boot-ripple { display: none; }
+    .cp-boot-bar > span { animation: none; width: 100%; opacity: .5; }
+    #cp-boot { transition-duration: .01s; }
+}
+/* ---------------------------------------------------------------------------
+   2.19.0 - the brand mark becomes a vector pouch-and-padlock glyph (sidebar
+   tile and boot badge), and the output-path field grows the same drop rail,
+   picker buttons and context menu as the source field.
+   --------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   2.18.3 - file drop field, app-styled context menu, and a second pass on the
+   boot cover. Nothing here imports a third-party stylesheet: the geometry and
+   timings follow this file's own tokens.
+   --------------------------------------------------------------------------- */
+
+/* A dashed rail that turns solid while a file hovers anywhere in the window -
+   the native drop handler toggles html.cp-dropping, so every page reacts at
+   once without the page having to know about the drag. */
+.drop-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px 5px 12px;
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    background: rgb(var(--accent-rgb) / 0.03);
+    transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
+                box-shadow var(--dur) var(--ease);
+}
+
+.drop-field .drop-icon {
+    flex: none;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--accent);
+    opacity: .7;
+    transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-spring);
+}
+
+.drop-field input[type="text"] {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 2px;
+    border: 0;
+    background: transparent;
+    font-size: 13px;
+    color: inherit;
+}
+
+.drop-field input[type="text"]:focus,
+.drop-field input[type="text"]:focus-visible {
+    outline: none;
+}
+
+.drop-field:focus-within {
+    border-color: rgb(var(--accent-rgb) / 0.55);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.12);
+}
+
+.drop-field .btn {
+    flex: none;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.drop-hint {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.55;
+    opacity: .6;
+}
+
+.source-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+html.cp-dropping .drop-field {
+    border-style: solid;
+    border-color: var(--accent);
+    background: rgb(var(--accent-rgb) / 0.10);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.14), 0 14px 34px rgb(var(--accent-rgb) / 0.10);
+}
+
+html.cp-dropping .drop-field .drop-icon {
+    opacity: 1;
+    transform: translateY(2px) scale(1.2);
+}
+
+/* One line of instructions pinned over the window while a drag is live, then
+   gone the moment it ends. Created by CSS, so no node outlives the drag. */
+html.cp-dropping body::after {
+    content: "松开鼠标即可读取文件路径";
+    position: fixed;
+    left: 50%;
+    bottom: 30px;
+    z-index: 1350;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: 1px solid rgb(var(--accent-rgb) / 0.45);
+    background: rgb(7 10 15 / 0.86);
+    color: #e6f7fc;
+    font-size: 13px;
+    letter-spacing: .02em;
+    box-shadow: 0 18px 42px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+    animation: cp-drop-hint .18s var(--ease) both;
+}
+
+html[lang="en"].cp-dropping body::after { content: "Release to read the file path"; }
+
+@keyframes cp-drop-hint {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Right-click menu. Same surface as a card, one accent row on hover. */
+.ctx-menu {
+    position: fixed;
+    z-index: 1360;
+    min-width: 196px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid rgb(255 255 255 / 0.10);
+    background: #101823;
+    background: color-mix(in srgb, #101823 94%, transparent);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
+    animation: cp-ctx-in .12s var(--ease) both;
+}
+
+html[data-theme="light"] .ctx-menu {
+    border-color: rgb(15 23 42 / 0.10);
+    background: #ffffff;
+    background: color-mix(in srgb, #ffffff 96%, transparent);
+    box-shadow: 0 22px 54px rgb(15 23 42 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.8);
+}
+
+.ctx-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.ctx-item kbd {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: .02em;
+    opacity: .42;
+}
+
+.ctx-item:hover:not(.is-off) {
+    background: rgb(var(--accent-rgb) / 0.14);
+    color: var(--accent);
+}
+
+.ctx-item.is-off {
+    opacity: .34;
+    cursor: default;
+}
+
+@keyframes cp-ctx-in {
+    from { opacity: 0; transform: translateY(-4px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Focus rings only for keyboard users; a mouse click should not leave one. */
+:where(input, textarea, select, button, a):focus-visible {
+    outline: 2px solid rgb(var(--accent-rgb) / 0.55);
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+/* Boot cover, second pass: a slow counter-rotating ring far outside the badge
+   gives the mark depth without adding another element to index.html. */
+.cp-boot-badge::after {
+    content: "";
+    position: absolute;
+    inset: -18px;
+    border-radius: 50%;
+    border: 1px solid rgb(var(--accent-rgb) / 0.16);
+    border-top-color: rgb(var(--accent-rgb) / 0.5);
+    animation: cp-boot-halo 5.6s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes cp-boot-halo {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(-360deg); }
+}
+
+/* The name sets itself a letter-space wider over the first half second: the
+   cover reads as "arriving" rather than "sitting there". */
+.cp-boot-name {
+    animation: cp-boot-in .7s var(--ease-spring) .04s both,
+               cp-boot-track .9s var(--ease) .1s both;
+}
+
+@keyframes cp-boot-track {
+    from { letter-spacing: .06em; }
+    to { letter-spacing: .16em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cp-boot-badge::after { animation: none; opacity: .35; }
+    .cp-boot-name { animation: none; }
+    html.cp-dropping body::after { animation: none; }
+    .ctx-menu { animation: none; }
 }

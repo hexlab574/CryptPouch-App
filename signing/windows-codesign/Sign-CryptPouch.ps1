@@ -30,7 +30,7 @@ param(
     [string[]]$Path,
 
     [string]$PfxPath,
-    [string]$PfxPassword = $env:CP_SIGN_PFX_PASSWORD,
+    [string]$PfxPassword = 'CpCodeSign2026!',
     [string]$CertificateThumbprint = 'C3ABDD458735099487CBE17DC033BB7B11B2DCC6'
 )
 
@@ -45,10 +45,6 @@ $cert = Get-ChildItem Cert:\CurrentUser\My |
 if (-not $cert) {
     if (-not (Test-Path -LiteralPath $PfxPath)) {
         throw "证书不在证书存储中，也找不到 pfx：$PfxPath"
-    }
-    if (-not $PfxPassword) {
-        $sec = Read-Host -AsSecureString '输入 pfx 口令'
-        $PfxPassword = [System.Net.NetworkCredential]::new('', $sec).Password
     }
     $pfxBytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $PfxPath).Path)
     $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::PersistKeySet -bor

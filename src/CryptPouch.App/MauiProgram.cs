@@ -16,6 +16,7 @@ public static class MauiProgram
 
 		builder.Services.AddMauiBlazorWebView();
 		builder.Services.AddSingleton<Services.PlatformFileService>();
+		builder.Services.AddSingleton<Services.DropHub>();
 
 #if DEBUG
 		builder.Services.AddBlazorWebViewDeveloperTools();
