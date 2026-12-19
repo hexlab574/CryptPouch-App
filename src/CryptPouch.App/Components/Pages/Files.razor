@@ -176,7 +176,19 @@
             if (slot == "output")
             {
                 // Aimed at the output field: that path is where the result goes.
+                // A folder is the normal case here.
                 outputPath = first!;
+            }
+            else if (Directory.Exists(first))
+            {
+                // A folder dropped on the source field would leave the pane in a
+                // half-filled state, so say what the field actually wants.
+                sourcePath = "";
+                picked = null;
+                fileName = "";
+                messageKind = "err";
+                message = AppState.T("源文件要选具体文件：文件夹请拖到输出路径",
+                    "The source field needs a file; drop folders on the output path");
             }
             else
             {

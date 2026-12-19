@@ -8,7 +8,7 @@ internal static class Program
     // Keep this in sync with CryptPouch.App's ApplicationDisplayVersion. A new
     // version gets a new cache folder, so an in-place upgrade never overwrites
     // a running copy.
-    private const string Version = "2.19.0";
+    private const string Version = "2.19.2";
     // Bump this whenever the payload changes without a version bump. The
     // runtime folder is keyed by both, so an older extraction cannot silently
     // serve stale UI from %LOCALAPPDATA%.

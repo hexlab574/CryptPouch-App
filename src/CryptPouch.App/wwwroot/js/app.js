@@ -89,9 +89,10 @@ window.cp = {
         if (btn) btn.setAttribute('aria-expanded', 'false');
     },
 
-    // Windows resolves the real path in MainPage's native drop handler and
-    // calls deliver(); the DOM only ever sees File objects, which carry a name
-    // and bytes but no path - and the crypto core streams from a path.
+    // A DOM File carries a name and bytes but no path, and the crypto core
+    // streams from a path. The drop is forwarded to the host with its File
+    // objects attached; WebView2 reads the real paths off them and calls
+    // deliver(), which fills the field under the pointer.
     drop: (function () {
         var ref = null;
         function paint(on) {
@@ -106,21 +107,39 @@ window.cp = {
             deliver: function (paths, x, y) {
                 paint(false);
                 if (!paths || !paths.length || !ref) return;
-                var slot = '';
-                if (typeof x === 'number' && typeof y === 'number' && document.elementFromPoint) {
-                    var el = document.elementFromPoint(x, y);
-                    var field = el && el.closest ? el.closest('.drop-field[data-drop]') : null;
-                    if (field) slot = field.getAttribute('data-drop') || '';
+
+                function fieldSlot(el) {
+                    var f = el && el.closest ? el.closest('.drop-field[data-drop]') : null;
+                    return f ? (f.getAttribute('data-drop') || '') : null;
                 }
+
+                var slot = null;
+
+                // 1. Whatever sits under the pointer when the drop lands.
+                if (typeof x === 'number' && typeof y === 'number' && document.elementFromPoint) {
+                    slot = fieldSlot(document.elementFromPoint(x, y));
+                }
+
+                // 2. A drop that lands beside the box still means the field the
+                //    caret is already in.
+                if (slot === null) slot = fieldSlot(document.activeElement);
+
+                // 3. Nothing to go on: the source field is the useful default
+                //    (and the only field on pages that have a single target).
+                if (slot === null) {
+                    slot = document.querySelector('.drop-field[data-drop="source"]') ? 'source' : '';
+                }
+
                 ref.invokeMethodAsync('OnPathsDropped', paths, slot);
             }
         };
     })()
 };
 
-// A dropped file must never navigate the WebView away from the app. The native
-// hook swallows the drop on Windows; this keeps Android and any build without
-// that hook from turning the window into a file preview.
+// A dropped file must never navigate the WebView away from the app, and the real
+// path of a dropped file only exists on the host side. So the drop is swallowed
+// here and forwarded through WebView2's message channel with the File objects
+// attached; the host answers by calling cp.drop.deliver() with the paths.
 (function () {
     function hasFiles(e) {
         var types = e.dataTransfer && e.dataTransfer.types;
@@ -131,12 +150,33 @@ window.cp = {
         return false;
     }
 
+    // Returns false when the host cannot read File objects (Android, or a
+    // WebView2 runtime older than 1.0.1774), in which case the drop is only
+    // swallowed - the file picker stays the way to select a path there.
+    function forward(e) {
+        var view = window.chrome && window.chrome.webview;
+        if (!view || typeof view.postMessageWithAdditionalObjects !== 'function') return false;
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return false;
+        try {
+            view.postMessageWithAdditionalObjects(JSON.stringify({
+                kind: 'cp-drop',
+                x: e.clientX,
+                y: e.clientY
+            }), files);
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+
     ['dragenter', 'dragover', 'drop'].forEach(function (name) {
         document.addEventListener(name, function (e) {
             if (!hasFiles(e)) return;
             e.preventDefault();
             e.stopPropagation();
             if (name === 'drop') {
+                forward(e);
                 cp.drop.hover(false);
             } else {
                 cp.drop.hover(true);

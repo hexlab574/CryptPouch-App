@@ -182,7 +182,7 @@ namespace CryptPouch.App.Services
             var manifest = new
             {
                 tool = "CryptPouch",
-                version = "2.19.0",
+                version = "2.19.2",
                 algorithm,
                 secure,
                 created_utc = DateTime.UtcNow.ToString("o"),
