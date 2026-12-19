@@ -4,8 +4,27 @@ CryptPouch is a local-first file and text encryption app built with .NET 9, MAUI
 Blazor Hybrid. It runs as a normal Windows desktop program and as an Android app, and
 it interoperates with the bundled Python CLI at the ciphertext level.
 
-Version 2.19.0 (versionCode 21900). No account, no network call, no telemetry. Every
-ciphertext is produced and consumed on the local machine.
+Version 2.19.2 on Windows, 2.19.0 (versionCode 21900) on Android. No account, no
+network call, no telemetry. Every ciphertext is produced and consumed on the local
+machine.
+
+## What changed in 2.19.2
+
+- Dropping a file from Explorer now always reaches the page. The host subscribes to
+  `CoreWebView2Initialized` and retries the hook on every layout pass until the
+  WebMessage channel exists; the previous code gave up on the first pass, before
+  `CoreWebView2` was created, so drops were ignored without a trace.
+- Page scripts are awaited and logged to `%LOCALAPPDATA%\CryptPouch\drop.log`, so a
+  failed hand-off is visible instead of silent.
+- The stale drag image is gone. The WebView2 runtime creates its own OLE drag image
+  window (class `SysDragImage`) and never destroys it, which left a translucent box
+  hanging over the page after a drop. The app now hides such windows when a drag ends,
+  limited to its own process tree so other applications are untouched, and answers the
+  drop with `AcceptedOperation = Copy` so the shell's drag loop finishes.
+- Dropping a folder on the source field explains what to do instead of raising a raw
+  SDK error, and the hover hint is sent once per drag rather than once per pixel.
+- Ciphertext formats are untouched: 2.19.2 reads and writes the same `$XS1$` /
+  `$AG2$` / `$CP4$` volumes as 2.18.x, and the CLI contract is unchanged.
 
 ## What changed in 2.19.0
 
@@ -13,7 +32,7 @@ ciphertext is produced and consumed on the local machine.
   padlock body and keyhole) instead of the old diamond glyph. It is inline SVG, so it
   stays crisp at 21 px on phones and 40 px on the boot cover.
 - On the Files page, the output path field now behaves like the source field: drop a
-  file on it to fill that slot, click `选择…`/`目录…` for the native pickers, and use
+  file on it to fill that slot, click `Choose...` or `Folder...` for the native pickers, and use
   the right-click menu (cut, copy, paste, select all) on either field.
 - Dropping onto the window routes by where the cursor lands, so a drop on the output
   field no longer overwrites the chosen source file.
@@ -41,13 +60,14 @@ ciphertext is produced and consumed on the local machine.
 
 ## Quick start
 
-Windows: run `CryptPouch-2.19.0-win-x64.exe`. The first launch unpacks the runtime
-into `%LOCALAPPDATA%\CryptPouch\runtime\2.19.0-r1` and opens the window. Later launches
+Windows: run `CryptPouch-2.19.2-win-x64.exe`. The first launch unpacks the runtime
+into `%LOCALAPPDATA%\CryptPouch\runtime\2.19.2-r1` and opens the window. Later launches
 reuse that cache.
 
-Android: install `CryptPouch-2.19.0-arm64-v8a.apk` (phones and tablets) or
-`CryptPouch-2.19.0-x86_64.apk` (emulators and x86 devices). Both are signed with the
-same release key as earlier versions, so they upgrade in place without uninstalling.
+Android (latest build is 2.19.0): install `CryptPouch-2.19.0-arm64-v8a.apk` (phones
+and tablets) or `CryptPouch-2.19.0-x86_64.apk` (emulators and x86 devices). Both are
+signed with the same release key as earlier versions, so they upgrade in place without
+uninstalling.
 
 The interface starts in Chinese. Open Settings -> Language and choose English; every
 page follows immediately.
@@ -95,8 +115,8 @@ files.
 
 | Artifact | Path | Size | Notes |
 | --- | --- | --- | --- |
-| Windows single exe (this version) | `D:\CryptPouch-dist\CryptPouch-2.19.0-win-x64.exe` | 142,267,680 B (135.68 MiB) | One file; unpacks once to `%LOCALAPPDATA%\CryptPouch\runtime\2.19.0-r1`; Authenticode signed; SHA-256 `600566B6461865C86C1466E34AD1CEBA4C526E635C96EDFE5793006FD01C842C` |
-| Windows portable directory (this version) | `D:\cp-verify\pub\2190\` | 640 files | Run `CryptPouch.App.exe`; FileVersion 2.19.0.0 |
+| Windows single exe (this version) | `D:\CryptPouch-dist\CryptPouch-2.19.2-win-x64.exe` | 142,278,432 B (135.69 MiB) | One file; unpacks once to `%LOCALAPPDATA%\CryptPouch\runtime\2.19.2-r1`; Authenticode signed; SHA-256 `F9DC35FCC5D4BC30A6335DE00C0D12FC069FDF96E38145987461EE791C953D99` |
+| Windows portable payload (this version) | `D:\cp-verify\payload-2192\` | 640 files | The exact payload inside the single exe; run `CryptPouch.App.exe`; FileVersion 2.19.2.0 |
 | Android APK, arm64 (this version) | `D:\CryptPouch-dist\android\CryptPouch-2.19.0-arm64-v8a.apk` | 24,706,495 B (23.56 MiB) | versionCode 21900, versionName 2.19.0; SHA-256 `A691333D7292E70A3D8C188C4A8F3B1A468466C439B9E98EDBE95D0E08268F4D` |
 | Android APK, x86_64 (this version) | `D:\CryptPouch-dist\android\CryptPouch-2.19.0-x86_64.apk` | 25,222,225 B (24.05 MiB) | versionCode 21900, versionName 2.19.0; SHA-256 `75FA8F8B9F6A7D4D98C20E9D57B0C8B5D26A4DAA2F879628DAE7CC550D917942` |
 | Windows single exe (v2.16.0) | `D:\CryptPouch-dist\CryptPouch-2.16.0-win-x64.exe` | 130.98 MiB | Kept for rollback; its launcher icon is the old .NET placeholder |
@@ -107,7 +127,7 @@ Android package identity: `com.hexlab.cryptpouch`, minSdk 24, targetSdk 35,
 `arm64-v8a` and `x86_64`.
 
 Machine-readable checksums for the two current APKs and the Windows exe are in
-`D:\CryptPouch-dist\SHA256SUMS-2.19.0.txt`.
+`D:\CryptPouch-dist\SHA256SUMS-2.19.2.txt`.
 
 ## Single-exe distribution
 
@@ -116,7 +136,7 @@ files stay next to the exe. CryptPouch therefore uses a small self-extracting la
 (`tools\CryptPouch.Launcher`) that embeds the complete portable build as `payload.zip`.
 
 - First launch verifies and unpacks 640 files into
-  `%LOCALAPPDATA%\CryptPouch\runtime\2.19.0-r1`, then starts `CryptPouch.App.exe`
+  `%LOCALAPPDATA%\CryptPouch\runtime\2.19.2-r1`, then starts `CryptPouch.App.exe`
   from that cache. On the reference machine this took 12.5 seconds.
 - Later launches reuse the cache and start in about 1.4 seconds.
 - A named mutex prevents two launches from unpacking at the same time.
@@ -130,7 +150,7 @@ Both binaries are Authenticode signed with the HexLab self-signed certificate
 (`signing\windows-codesign`, thumbprint `C3ABDD458735099487CBE17DC033BB7B11B2DCC6`).
 Windows only reports `Valid` after the root certificate is installed with
 `Install-CryptPouchCert.ps1`; until then SmartScreen still warns, and the SHA-256 in
-`SHA256SUMS-2.19.0.txt` is the check that matters.
+`SHA256SUMS-2.19.2.txt` is the check that matters.
 
 ## Application icon
 
@@ -304,12 +324,12 @@ authority.
 | --- | --- | --- |
 | Unit tests | `dotnet test -c Release` | 92 / 92 passed, including all 12 encodings and the new Crockford/Base62/HTML/Unicode cases |
 | Windows build | `dotnet build -c Release -f net9.0-windows10.0.19041.0` | 0 warnings, 0 errors |
-| Windows portable package | publish to `pub\2190` | 640 files, FileVersion 2.19.0.0; single exe packs them into a 100.61 MB payload |
+| Windows portable package | publish to `payload-2192` | 640 files, FileVersion 2.19.2.0; single exe packs them into a 100.62 MB payload |
 | Windows exe icon | extract icon from `CryptPouch.App.exe` and compare with source artwork | Real artwork, not the .NET placeholder |
 | Mode clearing (text) | CDP: type plaintext and password, switch to decrypt, switch back | Plaintext, ciphertext and password all empty in both directions |
 | Encoding UI | CDP: read the encoding select and run Base62 on "Hello" | 12 options; output `5TP3P3v` |
 | Encoding mode clearing | CDP: type input/key/result, switch direction | Input, key, result and clipboard copy cleared |
-| Version labels | CDP: read sidebar and settings | `V2.19.0 / WIN + ANDROID`, settings pill `v2.19.0`; brand tile renders a 24x24 inline SVG |
+| Version labels | CDP: read sidebar and settings | `V2.19.2 / WIN + ANDROID`, settings pill `v2.19.2`; brand tile renders a 24x24 inline SVG |
 | Wallpaper gate | JS gate: `.ico`, `.svg`, `.tif`, `.heic`, `.avif` names and magic bytes | Rejected with a message before decode, no WebView crash |
 | Custom accent | Set `#7c3aed`, read `--accent`, `.btn.primary` background and shadow | Accent variables and button shadow follow the picker |
 | Android APK | `apksigner verify` and `aapt2 dump badging` on both ABI splits | Signer `CN=CryptPouch, OU=HexLab, O=HexLab, C=CN`, SHA-256 `d0d88d62...56cda5e4`; package `com.hexlab.cryptpouch`, versionCode 21900, versionName 2.19.0, minSdk 24, targetSdk 35; arm64 24,706,495 B, x86_64 25,222,225 B |
@@ -362,7 +382,7 @@ Argon2id parameters.
 ## Upgrade notes
 
 - Windows: replace the old exe. The new version uses a separate cache folder
-  (`runtime\2.19.0-r1`), so a first run after upgrade unpacks again.
+  (`runtime\2.19.2-r1`), so a first run after upgrade unpacks again.
 - Android: install the new APK over the old one. The signing certificate is unchanged,
   so user data and app settings survive.
 - Appearance and language preferences persist in `ui-state.json` across both
